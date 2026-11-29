@@ -177,6 +177,7 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .months i{display:block;width:100%;background:var(--pri);border-radius:3px 3px 0 0;min-height:1px}
 .notice{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.55;margin:10px 0}
 .notice.err{background:var(--red-soft);color:var(--red)}
+.ixrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:.5px solid var(--line);font-size:14px;line-height:1.5}.ixrow input{margin-top:4px}.ixrow.bad{opacity:.75}
 .notice.info{background:var(--pri-soft);color:var(--pri)}
 .calc{background:var(--soft);border-radius:12px;padding:12px}
 .calc .big{color:var(--pri)}
@@ -566,7 +567,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
 
 <script>
 /* ===== 計算ルール（Rules.gs と同一ソース。サーバー側でも保存時に必ず再計算される） ===== */
-var RULES_VERSION_="2026.10",REGULAR_PER_PERSON_=500,DEFAULT_ANNUAL_BUDGET_=150000,MAX_RECEIPT_=1000000,MAX_PEOPLE_=200,GRADE_OPTIONS_=["1","2","3","4","M1","M2","別科","OB","その他"];
+var RULES_VERSION_="2026.10",REGULAR_PER_PERSON_=500,DEFAULT_ANNUAL_BUDGET_=150000,MAX_RECEIPT_=1000000,MAX_PEOPLE_=200,GRADE_OPTIONS_=["1","2","3","4","M1","M2","別科","OB","その他"],IMPORT_COLS_=[["date",["日付","日にち","開催日","date"]],["restaurant",["店名","店","お店","場所","restaurant"]],["total",["合計","金額","領収書","総額","支払額","total"]],["payers",["支払人","支払者","立替者","払った人","payer"]],["attendees",["参加者","出席者","メンバー","attendees"]],["news",["新入生","新歓","新入","new"]],["subsidy",["助成額","助成金","助成","subsidy"]],["reimbursed",["立替","精算","立替済み","reimbursed"]],["notes",["備考","メモ","注意","notes"]]];
 function isBlank_(v) { return v === '' || v === null || v === undefined; }
 function toInt_(v) {
   if (isBlank_(v)) return null;
@@ -945,6 +946,97 @@ function settlementExplain_(r) {
   var per = Math.round(r.total / n * 10) / 10;
   return '1人あたり ' + yen_(r.total) + '÷' + n + '＝' + per.toLocaleString('ja-JP') + '円 → 新入生 ' + r.newCount + '人×100% ＋ 既存生 ' + r.oldCount + '人×50% ＝ ' + yen_(r.calculated) + '円（1円未満切り捨て）';
 }
+function importInt_(v) {
+  var s = String(v === undefined || v === null ? '' : v).normalize('NFKC').replace(/[,，円¥￥\s]/g, '');
+  if (!s) return null;
+  return /^-?\d+$/.test(s) ? Number(s) : null;
+}
+function importDate_(v) {
+  var s = String(v || '').normalize('NFKC').trim();
+  var m = /^(\d{4})\s*[-\/.年]\s*(\d{1,2})\s*[-\/.月]\s*(\d{1,2})\s*日?(?:\s*[\(（].*)?$/.exec(s);
+  if (!m) return '';
+  var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  var dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+}
+function importNames_(v) {
+  return String(v || '').normalize('NFKC').split(/[、,，\/／;；\n]+|\s{2,}/).map(function (s) {
+    return s.trim().replace(/(さん|くん|君|ちゃん|先輩|氏)$/, '').replace(/^[\s（(]+|[\s）)]+$/g, '').trim();
+  }).filter(function (s) { return s && s !== '-' && s !== 'なし'; });
+}
+function parseImportText_(text) {
+  var lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').filter(function (l) { return !/^\s*```/.test(l); });
+  var split = function (l) {
+    if (l.indexOf('\t') >= 0) return l.split('\t');
+    if (/^\s*\|/.test(l)) return l.replace(/^\s*\||\|\s*$/g, '').split('|');   // マークダウンの表
+    var out = [], cur = '', q = false;                                           // CSV（"…" の中のカンマはそのまま）
+    for (var i = 0; i < l.length; i++) {
+      var c = l[i];
+      if (c === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (c === ',' && !q) { out.push(cur); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur); return out;
+  };
+  var table = lines.map(function (l) { return split(l).map(function (c) { return String(c).trim(); }); })
+    .filter(function (r) { return r.some(String) && !r.every(function (c) { return /^:?-{2,}:?$/.test(c) || !c; }); });
+  // 見出しの行を探す（最初の5行）
+  var cols = null, start = 0;
+  for (var h = 0; h < Math.min(5, table.length) && !cols; h++) {
+    var found = {}, hits = 0;
+    table[h].forEach(function (cell, ci) {
+      var k = normalize_(cell);
+      IMPORT_COLS_.forEach(function (def) {
+        if (found[def[0]] === undefined && def[1].some(function (w) { return k === normalize_(w) || (k.indexOf(normalize_(w)) === 0 && k.length <= normalize_(w).length + 3); })) { found[def[0]] = ci; hits++; }
+      });
+    });
+    if (hits >= 3 && found.date !== undefined) { cols = found; start = h + 1; }
+  }
+  var headerFound = !!cols;
+  if (!cols) cols = { date: 0, restaurant: 1, total: 2, payers: 3, attendees: 4, news: 5, subsidy: 6, reimbursed: 7, notes: 8 };
+  var get = function (r, k) { return cols[k] === undefined ? '' : (r[cols[k]] || ''); };
+  var rows = table.slice(start).map(function (r, i) {
+    var errors = [];
+    var rawDate = get(r, 'date'), date = importDate_(rawDate);
+    if (!date) errors.push('日付が読めません（' + (rawDate || '空欄') + '）。年月日で書いてください');
+    var restaurant = get(r, 'restaurant').replace(/\s+/g, ' ').trim();
+    if (!restaurant) errors.push('店名が空です');
+    var total = importInt_(get(r, 'total'));
+    if (total === null || total <= 0) errors.push('合計金額が読めません（' + (get(r, 'total') || '空欄') + '）');
+    var payerRaw = importNames_(get(r, 'payers')), each = payerRaw.some(function (n) { return /^各自/.test(n); });
+    var payers = each ? [] : payerRaw;
+    var attendees = importNames_(get(r, 'attendees'));
+    payers.forEach(function (p) { if (!attendees.some(function (a) { return normalize_(a) === normalize_(p); })) attendees.push(p); });
+    if (!attendees.length) errors.push('参加者がいません');
+    if (!each && !payers.length) errors.push('支払人がいません（各自払いなら「各自」）');
+    var news = importNames_(get(r, 'news'));
+    var subRaw = get(r, 'subsidy'), subsidy = subRaw ? importInt_(subRaw) : null;
+    if (subRaw && subsidy === null) errors.push('助成額が読めません（' + subRaw + '）');
+    var rb = normalize_(get(r, 'reimbursed'));
+    var reimbursed = rb ? /済|完了|yes|true|○|〇|✓|done/.test(rb) && !/未/.test(rb) : null;
+    return { line: start + i + 1, date: date, restaurant: restaurant, total: total, payers: payers, each: each, attendees: attendees, news: news,
+      subsidy: subsidy, reimbursed: reimbursed, notes: get(r, 'notes').slice(0, 500), errors: errors };
+  });
+  return { rows: rows, headerFound: headerFound };
+}
+function matchImportName_(raw, members) {
+  var k = normalize_(raw);
+  var live = (members || []).filter(function (m) { return !m.deleted; });
+  if (!k) return { id: '', how: 'none', cands: [] };
+  var exact = live.filter(function (m) { return normalize_(m.name) === k || (m.fullName && normalize_(m.fullName) === k); });
+  if (exact.length === 1) return { id: exact[0].id, how: 'exact', cands: [exact[0].id] };
+  if (exact.length > 1) return { id: '', how: 'guess', cands: exact.map(function (m) { return m.id; }) };
+  // 推測：片方がもう片方を含む（「榊原」と「榊原明宏」、「榊原(明)」など）。2文字以上で、候補が少ないときだけ
+  var part = live.filter(function (m) {
+    return [m.name, m.fullName].some(function (n) {
+      var x = normalize_(n).replace(/[()（）]/g, '');
+      return x && Math.min(x.length, k.length) >= 2 && (x.indexOf(k) === 0 || k.indexOf(x) === 0);
+    });
+  });
+  if (part.length >= 1 && part.length <= 3) return { id: part.length === 1 ? part[0].id : '', how: 'guess', cands: part.map(function (m) { return m.id; }) };
+  return { id: '', how: 'none', cands: [] };
+}
 </script>
 <script>
 'use strict';
@@ -955,7 +1047,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.1.0';
+var APP_VERSION_UI = '2.2.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -1850,6 +1942,7 @@ var HGROUPS = [
   ['立替（会の口座 → 支払人）', [['unreimb', '立替未完了', function (e) { return needReimb(e) && !e.reimbursed; }], ['reimb', '立替完了', function (e) { return !needReimb(e) || e.reimbursed; }]]],
   ['会計チェック', [['unapproved', '未チェック', function (e) { return e.status !== 'approved'; }], ['approved', 'チェック済み', function (e) { return e.status === 'approved'; }]]],
   ['参加者の支払い', [['unpaid', '未回収がある', function (e) { return e.unpaidCount > 0; }], ['reported', '確認待ち（本人から報告あり）', function (e) { return (e.attendees || []).some(function (a) { return a.report && !a.paid; }); }]]],
+  ['読み込んだ記録', [['impun', '読み込み・未チェック', function (e) { return e.importStatus === 'unchecked'; }], ['imp', '読み込んだ記録すべて', function (e) { return !!e.importStatus; }]]],
   ['その他', [['override', '例外（原則と違う金額）', function (e) { return e.overridden; }], ['noreceipt', '領収書の画像なし', function (e) { return !(e.receiptFileIds || []).length; }]]],
   ['取り消した記録', [['void', '取り消した記録だけを表示', null]]]
 ];
@@ -1924,7 +2017,8 @@ function evStatusLine(e) {
     : '<button type="button" class="rp ' + (e.reimbursed ? 'ok' : 'ng') + '" data-rtog="' + esc(e.id) + '"' + (ro ? ' disabled' : '') + ' aria-pressed="' + !!e.reimbursed + '">' +
       (e.reimbursed ? ic('check') + '立替完了' : '<span class="dot"></span>立替未完了' + (ro ? '' : '<small>タップで完了</small>')) + '</button>';
   var who = needReimb(e) ? '<span class="muted rpw">会 → ' + esc(e.reimburseTo || e.payerNames) + (e.payerNames === '各自' ? '' : 'さん') + ' ' + yen_(e.reimburseAmount || e.subsidy) + '円</span>' : '';
-  return '<div class="evst">' + rp + who + (e.status === 'approved' ? '<span class="bd blue" style="margin-left:auto">' + ic('shield') + '会計チェック済</span>' : '') + '</div>';
+  var imp = e.importStatus === 'unchecked' ? '<span class="bd warn">読み込み・未チェック</span>' : '';
+  return '<div class="evst">' + rp + who + imp + (e.status === 'approved' ? '<span class="bd blue" style="margin-left:auto">' + ic('shield') + '会計チェック済</span>' : '') + '</div>';
 }
 /** 進み具合：① 記録 → ② 立替完了 → ③ 会計チェック済み。次にすることを1つだけ大きく出す */
 function evSteps(e) {
@@ -1971,7 +2065,12 @@ function evDetail(e) {
   }
   // 「編集」「写真を追加」は詳細のいちばん上に（下までスクロールしなくても押せるように）
   var top = e.status !== 'void' && S.me.role !== 'viewer' ? '<div class="row" style="gap:8px;margin-bottom:12px"><button type="button" class="btn sm" data-edit="' + esc(e.id) + '">' + ic('doc') + '編集</button><button type="button" class="btn sec sm" data-evphoto="' + esc(e.id) + '">' + ic('photo') + '写真を追加</button></div>' : '';
-  return '<div class="evd">' + top + (e.status === 'void' ? '' : evSteps(e)) +
+  var impBox = !e.importStatus ? '' : e.importStatus === 'unchecked'
+    ? '<div class="notice"><b>スプレッドシートから読み込んだ記録です（未チェック）</b><br>日付・店名・金額・参加者・支払人が合っているか確かめてください。違っていたら「編集」で直します。' +
+      (e.importNotes ? '<div style="margin-top:6px;font-size:13px">確かめてほしいこと：<br>' + esc(e.importNotes).replace(/\n/g, '<br>') + '</div>' : '') +
+      (S.me.role === 'viewer' ? '' : '<button type="button" class="btn sm" data-impchk="' + esc(e.id) + '" data-flag="1" style="margin-top:8px">' + ic('check') + '確認した</button>') + '</div>'
+    : '<div class="muted" style="font-size:12px">読み込んだ記録（確認済み' + (e.importCheckedBy ? '：' + esc(e.importCheckedBy) : '') + '）' + (S.me.role === 'viewer' ? '' : ' <button type="button" class="link" data-impchk="' + esc(e.id) + '" data-flag="0" style="font-size:12px">未チェックに戻す</button>') + '</div>';
+  return '<div class="evd">' + top + impBox + (e.status === 'void' ? '' : evSteps(e)) +
     '<div class="row between" style="margin-top:12px"><b>' + esc(payHead) + '</b>' + (nLeft > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap;flex-shrink:0" data-paidall="' + esc(e.id) + '">' + ic('check') + '全員確認</button>' : '<span class="muted">タップ＝支払いの確認</span>') + '</div>' + (nLeft > 1 ? '<div class="muted" style="font-size:12px">名前をタップすると1人ずつ確認・取り消しできます（緑＝確認済み）。</div>' : '') + '<div class="chips sm" style="margin:6px 0">' + chips + '</div>' +
     '<div class="muted" style="font-size:12px">緑＝確認済み・黄色＝本人から報告あり・点線＝まだ。「新」はこの食事会での新入生。</div>' +
     '<div><b>計算</b>：' + esc(e.formula) + '</div>' +
@@ -2437,11 +2536,253 @@ function addGuest() {
  * 設定・提出
  * ===================================================================== */
 /** 設定は iPhone の「設定」アプリと同じく、一覧 → 項目を開く形。key, 区分, 名前, アイコン, 色, 見える役割(null=全員), 検索語 */
+/* =====================================================================
+ * 過去の記録の読み込み（設定 › 過去の記録の読み込み・管理者）
+ *  ① 元のスプレッドシートを読む（読むだけ）→ ② 「AIに渡す文章」をコピー（整え方の説明＋名簿＋表）
+ *  → ③ AIの答え（タブ区切りの表）を貼る → 名前の対応と行を確かめる → 「読み込み・未チェック」として保存
+ *  名前は推測なので、取り込んだ記録は食事会タブで「読み込み・未チェック」と表示し、確かめたら「確認した」を押す。
+ * ===================================================================== */
+var IX = { text: '' };
+var IX_HEAD = '日付\t店名\t合計\t支払人\t参加者\t新入生\t助成額\t立替\t備考';
+function ixTsv(values) {
+  return (values || []).map(function (r) { return r.map(function (c) { return String(c || '').replace(/[\t\r\n]+/g, ' '); }).join('\t').replace(/\t+$/, ''); })
+    .filter(function (l) { return l.trim(); }).join('\n');
+}
+function ixPrompt(withSheet) {
+  var roster = sortedMembers(liveMembers()).map(function (m) { return m.name + (m.fullName && m.fullName !== m.name ? '（' + m.fullName + '）' : '') + (m.kind === 'guest' ? '［体験者］' : ''); }).join('、');
+  var stores = (S.restaurants || []).map(function (r) { return r.name; }).slice(0, 80).join('、');
+  return 'あなたは大学サークル「時事英語研究会」の会計の記録を整理するアシスタントです。\n' +
+    '下の【元の表】は、サークルの食事会の会計をスプレッドシートに記録したものです。これを、会計アプリに読み込める次の形式の表に書き直してください。\n\n' +
+    '# 出力の形式（必ず守る）\n' +
+    '- タブ区切りの表（TSV）を、コードブロック（```）の中に出力する。説明は表の外に短く書く。\n' +
+    '- 1行目は見出し：' + IX_HEAD.replace(/\t/g, '（タブ）') + '\n' +
+    '- 1行＝1回の食事会。食事会以外の行（合計・繰越・予算・空行など）は出力しない。\n' +
+    '- 日付：YYYY-MM-DD。年が書かれていないときは、表の年度や前後の行から推測し、備考に「推測：年」と書く。\n' +
+    '- 店名：元の表の表記のまま。\n' +
+    '- 合計：領収書の合計金額（円）。数字だけ（カンマ・「円」は付けない）。読めないときは空欄にして、備考に理由を書く。\n' +
+    '- 支払人：お店で支払った人。複数なら「、」区切り。各自で払った回は「各自」。\n' +
+    '- 参加者：参加した全員（支払人も含める）を「、」区切り。名前は下の【名簿】の表記に合わせる。名簿に見当たらない人は元の表記のまま書き、備考に「推測：名簿にない○○」と書く。\n' +
+    '- 新入生：その回で新入生（新歓の対象）として扱われた人を「、」区切り。いなければ空欄。\n' +
+    '- 助成額：元の表に書かれている助成金の額。書かれていなければ空欄（自分で計算しない）。\n' +
+    '- 立替：会の口座から支払人へのお金の受け渡しが済んでいれば「済」、まだなら「未」、分からなければ空欄。\n' +
+    '- 備考：元の表のメモ。名前・日付・金額などを推測したときは、必ず「推測：〜」と書く。\n' +
+    '- 分からない値を作らない。同じ人かどうか自信がないときは、名簿の表記にそろえずに元の表記のまま書く。\n\n' +
+    '# 名簿（アプリに登録されている表示名。カッコ内はフルネーム）\n' + (roster || '（まだ名簿がありません）') + '\n\n' +
+    (stores ? '# 店名リスト（参考）\n' + stores + '\n\n' : '') +
+    '# 元の表' + (withSheet && IX.values ? '（「' + IX.title + '」の「' + IX.sheet + '」シート。タブ区切り）\n' + ixTsv(IX.values) : '\n（ここに元の表を貼るか、スプレッドシートのファイルを添付してください）') + '\n';
+}
+function copyText(text, okMsg) {
+  return (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast(okMsg || 'コピーしました'); }, function () {
+    openSheet('<h3>コピーしてください</h3><div class="hint">自動でコピーできなかったので、下の文章を長押しして「すべて選択」→「コピー」してください。</div><textarea id="cpText" rows="10" readonly></textarea><div class="acts"><button type="button" class="btn" id="cpNo">閉じる</button></div>');
+    $('cpText').value = text; $('cpNo').onclick = closeSheet;
+  });
+}
+function ixRead(input) {
+  busy(true, '読み込み中…（Excelは変換に少し時間がかかります）');
+  call('readRosterSource', Object.assign({ wide: true }, input)).then(function (r) {
+    busy(false);
+    Object.assign(IX, { src: input, title: r.title, sheets: r.sheets, sheet: r.sheet, values: r.values, truncated: r.truncated });
+    // すでにアプリの形式（見出しが「日付・店名・合計…」）なら、AIなしでそのまま確認できる
+    var p = parseImportText_(ixTsv(r.values));
+    IX.direct = p.headerFound && p.rows.length ? ixTsv(r.values) : '';
+    renderImportCard();
+  }).catch(function (err) { busy(false); toast(err.message, true); });
+}
+/** 貼った表を読み、名前の対応を作る */
+function ixCheck() {
+  var text = $('ixText') ? $('ixText').value : IX.text;
+  IX.text = text;
+  var p = parseImportText_(text);
+  if (!p.rows.length) { toast('表が見つかりません。AIの答えの表（見出しの行から）を貼ってください', true); return; }
+  var prev = IX.names || {};
+  IX.names = {};
+  p.rows.forEach(function (r) {
+    r.rid = r.rid || 'imp-' + uid().replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+    r.attendees.concat(r.payers).forEach(function (n) {
+      var k = normalize_(n); if (IX.names[k]) return;
+      var mt = matchImportName_(n, S.members);
+      var choice = prev[k] ? prev[k].choice : mt.how === 'exact' || (mt.how === 'guess' && mt.id) ? mt.id : mt.how === 'none' ? 'add' : '';
+      IX.names[k] = { raw: n, how: mt.how, cands: mt.cands, choice: choice };
+    });
+    var key = normalize_(r.restaurant);
+    r.dup = !r.errors.length && S.events.some(function (e) { return e.status !== 'void' && e.date === r.date && Number(e.receiptTotal) === r.total && normalize_(e.restaurant) === key; });
+    r.on = !r.errors.length && !r.dup;
+  });
+  IX.rows = p.rows;
+  if (IX.allPaid === undefined) IX.allPaid = true;
+  renderImportCard();
+  var pv = $('ixPreview'); if (pv) pv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function ixName(raw) { return IX.names[normalize_(raw)]; }
+/** 行ごとの問題（名前が決まっていない・支払人を読み込まない など） */
+function ixRowProblems(r) {
+  var out = r.errors.slice();
+  r.attendees.concat(r.payers).forEach(function (n) { var x = ixName(n); if (x && x.choice === '') out.push('「' + n + '」が名簿のだれか選んでください'); });
+  r.payers.forEach(function (n) { var x = ixName(n); if (x && x.choice === 'skip') out.push('支払人「' + n + '」を読み込まない設定になっています'); });
+  return out;
+}
+function ixMemberLabel(id) { var m = member(id); return m ? m.name : '?'; }
+function ixPreviewHtml() {
+  if (!IX.rows) return '';
+  var rows = IX.rows, names = Object.keys(IX.names).map(function (k) { return IX.names[k]; });
+  var exact = names.filter(function (x) { return x.how === 'exact'; }), todo = names.filter(function (x) { return x.how !== 'exact'; });
+  var opt = function (x) {
+    var o = x.cands.map(function (id) { return [id, '名簿の「' + ixMemberLabel(id) + '」']; })
+      .concat([['add', '名簿に追加（会員）'], ['guest', '名簿に追加（体験者）'], ['pick', 'ほかの人を選ぶ…'], ['skip', '読み込まない']]);
+    if (x.choice && !x.cands.concat(['add', 'guest', 'skip', '']).indexOf(x.choice) < 0) o.unshift([x.choice, '名簿の「' + ixMemberLabel(x.choice) + '」']);
+    return '<select class="in" data-ixn="' + esc(normalize_(x.raw)) + '">' + (x.choice === '' ? '<option value="" selected>選んでください</option>' : '') +
+      o.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (p[0] === x.choice ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select>';
+  };
+  var fys = {}; rows.forEach(function (r) { if (r.on && r.date) { var fy = fyOfDate(r.date); if (fy) fys[fy] = 1; } });
+  var warnFy = Object.keys(fys).map(function (fy) { var rec = fyRec(Number(fy)); return rec && Number(rec.openingUsed) > 0 ? fy + '年度は「アプリ導入前の使用額」が ' + yen_(rec.openingUsed) + '円 登録されています。読み込んだ記録と二重に数えないよう、読み込んだあと 設定 › 会計年度・予算 で直してください。' : ''; }).filter(String);
+  var nOn = rows.filter(function (r) { return r.on && !ixRowProblems(r).length; }).length;
+  return '<div id="ixPreview"><div class="sechead" style="margin-top:18px">④ 確かめて読み込む</div>' +
+    '<div class="hint">' + rows.length + '行を読みました。' + (rows.some(function (r) { return r.errors.length; }) ? 'エラーの行は読み込みません。' : '') + '</div>' +
+    (todo.length ? '<div class="sechead" style="margin:12px 0 6px">名簿と確かめる名前（' + todo.length + '人）</div><div class="hint" style="margin-top:0">黄色＝推測、赤＝名簿にない名前です。同じ人かどうか、必ず確かめてください。</div>' +
+      todo.map(function (x) { return '<div class="grow2"><span><span class="bd ' + (x.how === 'guess' ? 'warn' : 'red') + '">' + (x.how === 'guess' ? '推測' : '名簿にない') + '</span> ' + esc(x.raw) + '</span>' + opt(x) + '</div>'; }).join('') : '') +
+    (exact.length ? '<div class="hint">名簿とそのまま一致：' + exact.map(function (x) { return esc(x.raw); }).join('、') + '</div>' : '') +
+    '<label class="switch" style="margin-top:6px;font-size:14px"><input type="checkbox" id="ixPaid"' + (IX.allPaid ? ' checked' : '') + '> 参加者の支払いはすべて確認済みにする（過去の記録のため。外すとホームの「受け取る分」に出ます）</label>' +
+    warnFy.map(function (w) { return '<div class="notice">' + esc(w) + '</div>'; }).join('') +
+    '<div class="sechead" style="margin:12px 0 6px">読み込む食事会（' + nOn + '件）</div>' +
+    rows.map(function (r, i) {
+      var pr = ixRowProblems(r), guess = r.attendees.some(function (n) { var x = ixName(n); return x && x.how !== 'exact'; });
+      var nNew = r.news.length;
+      return '<label class="ixrow' + (pr.length ? ' bad' : '') + '"><input type="checkbox" data-ixr="' + i + '"' + (r.on && !pr.length ? ' checked' : '') + (pr.length ? ' disabled' : '') + '>' +
+        '<span class="grow"><b>' + (r.date ? md(r.date) + '（' + wd(r.date) + '）' : '日付？') + ' ' + esc(r.restaurant || '店名？') + '</b> ' + (r.total ? yen_(r.total) + '円' : '') +
+        '<br><span class="muted">支払人 ' + esc(r.each ? '各自' : r.payers.join('、')) + '・参加 ' + r.attendees.length + '人' + (nNew ? '（新入生 ' + nNew + '）' : '') + (r.subsidy !== null ? '・助成 ' + yen_(r.subsidy) + '円' : '') + (r.reimbursed === true ? '・立替済' : '') + '</span>' +
+        (r.dup ? ' <span class="bd gray">同じ記録がありそう</span>' : '') + (guess ? ' <span class="bd warn">推測の名前あり</span>' : '') +
+        (pr.length ? '<br><span class="neg" style="font-size:13px">' + esc(pr.join('／')) + '</span>' : '') + (r.notes ? '<br><span class="muted" style="font-size:12px">備考：' + esc(r.notes) + '</span>' : '') + '</span></label>';
+    }).join('') +
+    '<button type="button" class="btn full" data-ix="run" style="margin-top:12px"' + (nOn ? '' : ' disabled') + '>' + nOn + '件を読み込む（「読み込み・未チェック」で保存）</button>' +
+    '<div class="hint">読み込んだ記録は、食事会タブで「読み込み・未チェック」と表示されます。1件ずつ確かめて「確認した」を押してください。間違えて読み込んだ記録は、その記録の「取り消す」で取り消せます。</div></div>';
+}
+function renderImportCard() {
+  var el = $('importCard'); if (!el) return;
+  el.innerHTML = '<h2>過去の記録の読み込み</h2><div class="hint">スプレッドシートに入力済みの食事会を、アプリの記録として取り込みます。元のスプレッドシートは読むだけで、変更しません。' +
+    '名前は推測なので、取り込んだ記録は食事会タブで「読み込み・未チェック」と表示されます。</div>' +
+    '<div class="sechead" style="margin:14px 0 6px">① 元のスプレッドシート</div>' +
+    '<div class="row"><input type="text" id="ixUrl" class="grow" placeholder="スプレッドシートのURLを貼る" autocomplete="off" value="' + esc(IX.src && IX.src.url || '') + '"><button type="button" class="btn sm" data-ix="read">読む</button></div>' +
+    '<label class="pick" style="margin-top:10px">' + ic('doc') + 'ファイルを選ぶ（Excel・CSV）<input type="file" id="ixFile" accept=".xlsx,.xls,.csv,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label>' +
+    (IX.values ? '<div class="notice info">「' + esc(IX.title) + '」' + (IX.sheets.length > 1 ? '<select id="ixSheet" class="in" style="margin-top:6px">' + IX.sheets.map(function (n) { return '<option' + (n === IX.sheet ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : 'の「' + esc(IX.sheet) + '」') +
+      '<br>' + IX.values.length + '行を読みました' + (IX.truncated ? '（500行まで）' : '') + '。</div>' +
+      (IX.direct ? '<div class="notice">このシートはすでにアプリの形式（日付・店名・合計…）です。<button type="button" class="btn sm" data-ix="direct" style="margin-top:6px">AIなしでそのまま確かめる</button></div>' : '') : '') +
+    '<div class="sechead" style="margin:14px 0 6px">② AIに整えてもらう</div>' +
+    '<div class="hint" style="margin-top:0">「AIに渡す文章をコピー」で、整え方の説明・名簿の名前・①の表をまとめてコピーします。ChatGPT・Claude・Gemini などに貼ると、アプリの形式の表が返ってきます。<br>' +
+    '<b>※名前と金額がそのAIサービスに送られます。</b>サークルの情報を入れてよいサービスか確かめてから使ってください。</div>' +
+    '<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-ix="copy">' + ic('doc') + 'AIに渡す文章をコピー' + (IX.values ? '' : '（表なし）') + '</button><button type="button" class="btn sm sec" data-ix="fmt">形式の説明だけコピー</button></div>' +
+    (IX.values ? '' : '<div class="hint">①でスプレッドシートを読むと、表もいっしょにコピーされます。読まずに、AIにファイルを直接渡してもかまいません。</div>') +
+    '<div class="sechead" style="margin:14px 0 6px">③ AIの答えを貼る</div>' +
+    '<textarea id="ixText" rows="6" placeholder="' + esc(IX_HEAD.replace(/\t/g, '　')) + '\n2026-04-16　牛繁 日吉店　6000　榊原　榊原、小松　小松…">' + esc(IX.text || '') + '</textarea>' +
+    '<button type="button" class="btn full sec" data-ix="check" style="margin-top:8px">' + ic('check') + '貼った表を確かめる</button>' +
+    ixPreviewHtml();
+  $('ixFile').onchange = function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) { toast('ファイルが大きすぎます（5MBまで）', true); return; }
+    var rd = new FileReader();
+    rd.onload = function () { ixRead({ base64: String(rd.result).split(',')[1], mime: f.type, name: f.name }); };
+    rd.onerror = function () { toast('ファイルを読めませんでした', true); };
+    rd.readAsDataURL(f);
+  };
+  if ($('ixSheet')) $('ixSheet').onchange = function () { ixRead(Object.assign({}, IX.src, { sheetName: this.value })); };
+  el.querySelectorAll('[data-ixn]').forEach(function (sel) {
+    sel.onchange = function () {
+      var x = IX.names[sel.dataset.ixn];
+      if (sel.value === 'pick') { pickMember('「' + x.raw + '」は名簿のだれ？', '', function (mid) { if (mid) x.choice = mid; renderImportCard(); }); return; }
+      x.choice = sel.value; IX.text = $('ixText').value; renderImportCard();
+    };
+  });
+  el.querySelectorAll('[data-ixr]').forEach(function (cb) { cb.onchange = function () { IX.rows[Number(cb.dataset.ixr)].on = cb.checked; IX.text = $('ixText').value; renderImportCard(); }; });
+  if ($('ixPaid')) $('ixPaid').onchange = function () { IX.allPaid = this.checked; };
+}
+function ixAction(k) {
+  if (k === 'read') { var u = $('ixUrl').value.trim(); if (!u) { toast('スプレッドシートのURLを貼ってください', true); return; } ixRead({ url: u }); }
+  else if (k === 'copy') copyText(ixPrompt(true), IX.values ? 'AIに渡す文章をコピーしました（表つき）。AIに貼ってください' : 'AIに渡す文章をコピーしました。AIに貼って、元の表も渡してください');
+  else if (k === 'fmt') copyText(ixPrompt(false), '形式の説明をコピーしました');
+  else if (k === 'direct') { $('ixText').value = IX.direct; ixCheck(); }
+  else if (k === 'check') ixCheck();
+  else if (k === 'run') ixRun();
+}
+/** 読み込み：名簿にない人を追加 → 10件ずつ保存 → 食事会タブの「読み込み・未チェック」へ */
+function ixRun() {
+  var rows = IX.rows.filter(function (r) { return r.on && !ixRowProblems(r).length; });
+  if (!rows.length) return;
+  var used = {}; rows.forEach(function (r) { r.attendees.concat(r.payers).forEach(function (n) { used[normalize_(n)] = 1; }); });
+  var adds = { member: [], guest: [] };
+  Object.keys(used).forEach(function (k) { var x = IX.names[k]; if (x.choice === 'add') adds.member.push(x.raw); if (x.choice === 'guest') adds.guest.push(x.raw); });
+  var source = (IX.title ? IX.title + (IX.sheet ? '／' + IX.sheet : '') : '貼り付け') + '（' + new Date().toLocaleDateString('ja-JP') + ' ' + S.me.email + '）';
+  var done = 0, ok = 0, errs = [];
+  busy(true, '名簿を準備しています…');
+  var addKind = function (kind) {
+    if (!adds[kind].length) return Promise.resolve();
+    return call('addMembers', { names: adds[kind].join('\n'), kind: kind }).then(function (r) {
+      r.added.forEach(function (m) { S.members.push(m); });
+      adds[kind].forEach(function (n) {
+        var m = S.members.filter(function (x) { return !x.deleted && x.name === n.replace(/\s+/g, ' ').trim(); })[0];
+        if (m) IX.names[normalize_(n)].choice = m.id;
+      });
+    });
+  };
+  var idOf = function (n) { var c = ixName(n).choice; return c === 'skip' || c === 'add' || c === 'guest' ? '' : c; };
+  var build = function (r) {
+    var seen = {}, att = [];
+    r.attendees.forEach(function (n) {
+      var id = idOf(n); if (!id || seen[id]) return; seen[id] = 1;
+      att.push({ id: id, isNew: r.news.some(function (x) { return normalize_(x) === normalize_(n); }), paid: !!IX.allPaid });
+    });
+    var notes = [];
+    r.attendees.concat(r.payers).forEach(function (n) {
+      var x = ixName(n), id = idOf(n);
+      if (x.how === 'exact' || notes.some(function (s) { return s.indexOf('「' + n + '」') === 0; })) return;
+      notes.push('「' + n + '」→ ' + (x.choice === 'skip' ? '読み込まない' : id ? ixMemberLabel(id) + (x.how === 'guess' ? '（推測）' : '（名簿に追加）') : '?'));
+    });
+    if (r.subsidy !== null) notes.push('助成額は元の記録の ' + yen_(r.subsidy) + '円');
+    if (/推測/.test(r.notes)) notes.push('AIの推測あり：' + r.notes);
+    var input = { requestId: r.rid, date: r.date, restaurant: r.restaurant, total: r.total, payerIds: r.each ? [EACH] : r.payers.map(idOf).filter(String),
+      attendees: att, receiptFileIds: [], photoFileIds: [], notes: r.notes, confirmDuplicate: true, importInfo: { source: source, notes: notes.join('\n') } };
+    if (r.subsidy !== null) { input.overrideAmount = Math.min(r.subsidy, r.total); input.overrideReason = '読み込み：元の記録の助成額'; }
+    if (r.reimbursed !== null) input.reimbursed = r.reimbursed;
+    return input;
+  };
+  addKind('member').then(function () { return addKind('guest'); }).then(function () {
+    var chunks = []; for (var i = 0; i < rows.length; i += 10) chunks.push(rows.slice(i, i + 10));
+    return chunks.reduce(function (p, ch) {
+      return p.then(function () {
+        busy(true, '読み込み中… ' + done + ' / ' + rows.length + '件');
+        return call('importEvents', ch.map(build)).then(function (res) {
+          res.results.forEach(function (x, j) {
+            var r = ch[j];
+            if (x.ok) { ok++; upsertEvent(x.event); r.on = false; r.imported = true; } else errs.push(md(r.date) + ' ' + r.restaurant + '：' + x.error);
+          });
+          done += ch.length;
+        });
+      });
+    }, Promise.resolve());
+  }).then(function () {
+    busy(false);
+    IX.rows = IX.rows.filter(function (r) { return !r.imported; });
+    if (!IX.rows.length) { IX.rows = null; IX.text = ''; }
+    if (errs.length) openSheet('<h3>' + ok + '件を読み込みました</h3><div class="notice err">読み込めなかった記録（' + errs.length + '件）：<br>' + errs.map(esc).join('<br>') + '</div><div class="acts"><button type="button" class="btn" id="ixOk">閉じる</button></div>');
+    if ($('ixOk')) $('ixOk').onclick = closeSheet;
+    if (ok) { toast(ok + '件を読み込みました（読み込み・未チェック）'); setHF('impun'); go('history'); }
+    else renderImportCard();
+  }).catch(function (err) { busy(false); toast(err.message, true); renderImportCard(); });
+}
+/** 読み込んだ記録を「確認した」／未チェックに戻す（すぐ反映・もう一度押せば戻せる） */
+function setImportCheckedUI(eid, checked) {
+  var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
+  var prev = e.importStatus;
+  e.importStatus = checked ? 'checked' : 'unchecked'; e.importCheckedBy = checked ? S.me.email : ''; refreshImportViews();
+  call('setImportChecked', eid, checked).then(function (ev) { upsertEvent(ev); refreshImportViews(); })
+    .catch(function (err) { e.importStatus = prev; refreshImportViews(); toast('保存できませんでした：' + err.message, true); });
+}
+function refreshImportViews() { if (S.view === 'history') renderHistory(); if (S.view === 'home') renderPayCards(); }
+
 var SET_PAGES = [
   ['account', '', 'アカウント・自分の名前', 'user', 'var(--i-navy)', null, '自分 名前 名簿 紐付け PayPay ペイペイ 受け取りリンク アカウント 更新 再読み込み ログイン'],
   ['fy', '会計', '会計年度・予算', 'cal', 'var(--i-red)', null, '年度 予算 期間 開始 終了 導入前 使用額 15万円'],
   ['claim', '会計', 'OB・OG会への提出', 'doc', 'var(--i-blue)', null, '請求書 提出 Word PDF 助成金 OB OG 幹事会 口座 照合'],
   ['part', '会計', '参加歴スプレッドシート', 'table', 'var(--i-green)', null, '参加歴 出席 スプレッドシート 一覧 月別'],
+  ['import', '会計', '過去の記録の読み込み', 'table', 'var(--i-indigo)', ['admin'], '読み込み 取り込み インポート スプレッドシート 過去 移行 AI プロンプト ChatGPT Claude Gemini'],
   ['store', '会計', '店名リスト', 'store', 'var(--i-orange)', null, '店 店名 正式名称 マップ 確認'],
   ['folder', '会計', '保存先フォルダ', 'folder', 'var(--i-teal)', null, '保存先 フォルダ 領収書 写真 ドライブ'],
   ['notify', '通知・写真', '記入リマインダー', 'bell', 'var(--i-red)', null, '通知 リマインダー メール カレンダー 曜日 時刻'],
@@ -2494,12 +2835,12 @@ var SET_RENDER = {
       '・店名候補は過去の利用店から表示します（有料の地図APIは使っていません）。</div><div class="muted" style="margin-top:10px">バージョン ' + esc(APP_VERSION_UI) + '</div></div>';
   }
 };
-var SET_CARD = { fy: 'fyCard', claim: 'claimCard', part: 'partCard', store: 'storeCard', folder: 'folderCard', notify: 'notifyCard', photo: 'photoCard', users: 'usersCard', backup: 'backupCard', handover: 'handoverCard' };
+var SET_CARD = { import: 'importCard', fy: 'fyCard', claim: 'claimCard', part: 'partCard', store: 'storeCard', folder: 'folderCard', notify: 'notifyCard', photo: 'photoCard', users: 'usersCard', backup: 'backupCard', handover: 'handoverCard' };
 function renderSetPage() {
   var p = setPageDef(S.setPage), v = $('v-settings');
   v.innerHTML = '<div style="height:4px"></div>' + (SET_RENDER[p[0]] ? SET_RENDER[p[0]]() : '<div class="card setcard" id="' + SET_CARD[p[0]] + '"></div>');
   ({ account: renderAccount, fy: renderFyCard, claim: renderClaimCard, part: renderPartCard, store: renderStoreCard, folder: renderFolderCard, notify: renderNotifyCard,
-    photo: renderPhotoCard, users: renderUsersCard, backup: renderBackupCard, handover: renderHandoverCard, rules: function () {} })[p[0]]();
+    import: renderImportCard, photo: renderPhotoCard, users: renderUsersCard, backup: renderBackupCard, handover: renderHandoverCard, rules: function () {} })[p[0]]();
   setHeader();
 }
 function openSetPage(key) { S.setPage = key; if (S.view !== 'settings') go('settings'); else { renderSettings(); window.scrollTo(0, 0); } }
@@ -3316,6 +3657,8 @@ function renderPayCards() {
           c.rows.map(function (a) { var m = member(a.id) || { id: a.id, name: a.name }; return chip(m, 'hpaid', { on: false, rep: !!a.report, amt: yen_(a.burden) + '円' + (a.report ? ' ' + (PAY_LABEL[a.report.method] || '') : ''), eid: e.id }); }).join('') + '</div>';
       }).join('') + '</div>';
   }
+  var nImp = S.me.role === 'viewer' ? 0 : liveEvents().filter(function (e) { return e.importStatus === 'unchecked'; }).length;
+  if (nImp) html += '<div class="notice" style="display:flex;align-items:center;gap:8px"><span class="grow">読み込んだ記録が ' + nImp + '件 未チェックです</span><button type="button" class="btn sm" data-impgo="1">見る</button></div>';
   var pe = (S.expenses || []).filter(function (x) { return x.status === 'pending'; }).length;
   if (S.me.role === 'admin' && pe) html += '<div class="notice" style="display:flex;align-items:center;gap:8px"><span class="grow">その他の申請が ' + pe + '件 承認待ちです</span><button type="button" class="btn sm" id="goExp">見る</button></div>';
   el.innerHTML = html;
@@ -3583,6 +3926,9 @@ document.addEventListener('click', function (e) {
   if (d.reimb) { reimb(d.reimb, d.flag !== '0'); return; }
   if (d.approve) { approveUI(d.approve, d.flag === '1'); return; }
   if (d.paidall) { paidAll(d.paidall); return; }
+  if (d.ix) { ixAction(d.ix); return; }
+  if (d.impchk) { setImportCheckedUI(d.impchk, d.flag === '1'); return; }
+  if (d.impgo) { setHF('impun'); go('history'); return; }
   if (d.void) {
     promptSheet('記録を取り消す', '削除ではなく「取消」として履歴に残り、予算から外れます。理由を入力してください。', '例：二重に入力したため').then(function (reason) {
       if (reason === null) return;
@@ -3911,7 +4257,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.1.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.2.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
