@@ -197,6 +197,20 @@ table.lines td:first-child,table.lines th:first-child{text-align:left}
 .photos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pick{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;min-height:52px;font-weight:600;color:var(--pri);background:var(--pri-soft);cursor:pointer;font-size:16px}
 .pick input{display:none}
+/* ドラッグ＆ドロップ（主にパソコン）：点線の四角に画像を持ってくると「＋」がポンと出て、離すと追加 */
+.dropbox{display:none}
+@media (hover:hover) and (pointer:fine){.dropbox{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:128px;margin-top:10px;border:2px dashed var(--line);border-radius:14px;color:var(--sub);font-size:13.5px;text-align:center;padding:12px;cursor:pointer;transition:border-color .15s,background .15s}}
+.dropbox .dbi{display:flex;align-items:center;justify-content:center;width:46px;height:46px}
+.dropbox .dbi svg{width:30px;height:30px;opacity:.7}
+.dropbox .dbp{display:none;width:52px;height:52px;border-radius:50%;background:var(--pri);color:var(--pri-ink);font-size:34px;font-weight:600;line-height:52px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.dropbox .dbt2{display:none;font-weight:700;color:var(--pri)}
+body.dnd .dropbox{border-color:var(--pri)}
+.dropbox.dropping{border-style:solid;border-color:var(--pri);background:var(--pri-soft)}
+.dropbox.dropping .dbi,.dropbox.dropping .dbt{display:none}
+.dropbox.dropping .dbp{display:block;animation:dbpop .28s cubic-bezier(.3,1.6,.5,1)}
+.dropbox.dropping .dbt2{display:block}
+@keyframes dbpop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+body.dnd #sheet.dropping,body.dnd .ev.open.dropping{outline:3px dashed var(--pri);outline-offset:2px}
 .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .thumb{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;background:var(--fill);border:0;padding:0}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
@@ -444,11 +458,12 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
     </div>
 
     <div class="sechead">領収書</div>
-    <div class="card" style="margin-top:0">
+    <div class="card" style="margin-top:0" data-drop="pickReceiptLib" id="receiptDrop">
       <div class="photos">
         <label class="pick"><svg class="i"><use href="#ic-camera"/></svg>撮る<input type="file" id="pickReceipt" accept="image/*" capture="environment"></label>
         <label class="pick"><svg class="i"><use href="#ic-photo"/></svg>選ぶ<input type="file" id="pickReceiptLib" accept="image/*" multiple></label>
       </div>
+      <label class="dropbox" for="pickReceiptLib" data-drop="pickReceiptLib"><span class="dbi"><svg class="i"><use href="#ic-photo"/></svg></span><span class="dbp">＋</span><span class="dbt">領収書の画像をここにドラッグ＆ドロップ<br>（クリックでも選べます）</span><span class="dbt2">離すと追加します</span></label>
       <div class="thumbs" id="thumbs"></div>
       <div id="existingFiles" class="muted"></div>
       <details style="margin-top:4px" id="rdBox"><summary>領収書の日付・保存先</summary>
@@ -473,9 +488,10 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
 
     <div class="sechead">あとででOK</div>
     <div class="secfoot" style="margin:-2px 4px 8px">写真・支払いの確認・備考は、保存したあとで「食事会」から追加できます。参加者の支払いは、本人がアプリで報告できます。</div>
-    <details class="later" id="laterPhotos"><summary>食事会の写真 <small id="laterPhotosN">写真タブからの追加がおすすめ</small></summary>
+    <details class="later" id="laterPhotos" data-drop="pickParty"><summary>食事会の写真 <small id="laterPhotosN">写真タブからの追加がおすすめ</small></summary>
       <div class="hint">写真は保存したあとで、<b>写真タブの＋</b>（カテゴリ「食事会」）か、食事会の記録の「写真を追加」から入れるのがおすすめです（記録の保存が速くなります）。ここから一緒に保存することもできます。</div>
       <label class="pick"><svg class="i"><use href="#ic-photo"/></svg>写真を追加（写真アルバムの「食事会」にも入ります）<input type="file" id="pickParty" accept="image/*" multiple></label>
+      <label class="dropbox" for="pickParty" data-drop="pickParty"><span class="dbi"><svg class="i"><use href="#ic-photo"/></svg></span><span class="dbp">＋</span><span class="dbt">食事会の写真をここにドラッグ＆ドロップ<br>（クリックでも選べます）</span><span class="dbt2">離すと追加します</span></label>
       <div class="thumbs" id="partyThumbs"></div>
     </details>
     <details class="later" id="laterPaid"><summary>精算・支払いの確認 <small id="owedSum"></small></summary>
@@ -1219,7 +1235,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.6.1';
+var APP_VERSION_UI = '2.7.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -2472,7 +2488,7 @@ function openExpenseForm(x) {
     '<div class="row"><div class="grow"><label class="f" for="exDate">日付</label><input type="date" id="exDate" value="' + esc(x ? x.date : S.today) + '"></div>' +
     '<div class="grow"><label class="f" for="exAmt">金額（円）</label><input type="text" id="exAmt" inputmode="numeric" value="' + esc(x ? x.amount : '') + '" placeholder="0"></div></div>' +
     '<label class="f" for="exPayer">立て替えた人</label><select id="exPayer" class="in"><option value="">選んでください</option>' + mem.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === payer ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select>' +
-    '<label class="f">レシート（任意）</label><label class="pick">' + ic('camera') + '<span id="exPickT">' + (F.receipts.length ? '登録済み ' + F.receipts.length + '枚（追加する）' : '撮る・選ぶ') + '</span><input type="file" id="exFile" accept="image/*"></label>' +
+    '<label class="f">レシート（任意）</label><label class="pick">' + ic('camera') + '<span id="exPickT">' + (F.receipts.length ? '登録済み ' + F.receipts.length + '枚（追加する）' : '撮る・選ぶ') + '</span><input type="file" id="exFile" accept="image/*"></label>' + dropBox('exFile', 'レシートの画像をここにドラッグ＆ドロップ') +
     '<label class="f" for="exNotes">備考（任意）</label><input type="text" id="exNotes" maxlength="500" value="' + esc(x ? x.notes || '' : '') + '" placeholder="例：新歓BBQ用">' +
     '<div class="acts"><button type="button" class="btn gray" id="exNo">やめる</button><button type="button" class="btn" id="exYes">' + (x ? '保存' : '申請する') + '</button></div>');
   $('exCats').onclick = function (ev) { var b = ev.target.closest('[data-excat]'); if (!b) return; F.category = b.dataset.excat; $('exCats').querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === b); }); };
@@ -3868,6 +3884,83 @@ function makeThumb(img) {
   if (t.length > 40000) t = encodeImg(img, 240, 0.6).base64;
   return t.length > 40000 ? '' : t;
 }
+/** 食事会の写真を追加（写真アルバムの「食事会」・その日付と店名）。開けたら true */
+function openEvPhoto(eid) {
+  var pe2 = S.events.filter(function (x) { return x.id === eid; })[0]; if (!pe2) return false;
+  var mc = phCats(true).filter(function (c) { return c.name === '食事会'; })[0];
+  if (!S.photos || !S.photos.ready || !mc) { toast('写真アルバムが用意されていません（設定 › 写真アルバム）', true); return false; }
+  openPhotoUpload({ categoryId: mc.id, date: pe2.date, title: pe2.restaurant }); return true;
+}
+/* =====================================================================
+ * ドラッグ＆ドロップ（主にパソコン）：ファイルを落とした場所の「選ぶ」と同じように追加する
+ *  - 領収書の欄・食事会の写真の欄・「選ぶ」のボタン・開いているシート（写真の追加・申請のレシートなど）
+ *  - 写真タブ → 写真の追加を開いて入れる。開いている食事会の記録 → その食事会の写真として追加
+ * ===================================================================== */
+/** パソコン用の点線の四角（ドラッグ＆ドロップ・クリックで選ぶ）。スマホでは出さない */
+function dropBox(inputId, text) {
+  return '<label class="dropbox" for="' + inputId + '" data-drop="' + inputId + '"><span class="dbi">' + ic('photo') + '</span><span class="dbp">＋</span><span class="dbt">' + esc(text) + '<br>（クリックでも選べます）</span><span class="dbt2">離すと追加します</span></label>';
+}
+function dndHasFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
+function dropTarget(el) {
+  var c = function (sel) { return el && el.closest ? el.closest(sel) : null; };
+  var sheetOn = $('sheetBg').classList.contains('on');
+  var sh = c('#sheet');
+  if (sheetOn) {   // シートが開いているときは、シートの中の「選ぶ」だけ
+    var inps = $('sheet').querySelectorAll('input[type=file]');
+    var db0 = sh && c('.dropbox[data-drop]'); if (db0 && $(db0.dataset.drop)) return { zone: db0, input: $(db0.dataset.drop) };
+    var pk0 = sh && c('label.pick'); if (pk0 && pk0.querySelector('input[type=file]')) return { zone: pk0, input: pk0.querySelector('input[type=file]') };
+    if (!inps.length) return null;
+    var box0 = $('sheet').querySelector('.dropbox[data-drop="' + inps[0].id + '"]');
+    return { zone: box0 || $('sheet'), input: inps[0] };
+  }
+  var z = c('[data-drop]'); if (z && $(z.dataset.drop)) return { zone: z, input: $(z.dataset.drop), open: z.tagName === 'DETAILS' ? z : null };
+  var pk = c('label.pick'); if (pk && pk.querySelector('input[type=file]')) return { zone: pk, input: pk.querySelector('input[type=file]') };
+  if (S.me && S.me.role === 'viewer') return null;
+  var ev = c('.ev.open'); if (ev && S.histOpen) return { zone: ev, eventId: S.histOpen };
+  if (S.view === 'entry') return { zone: $('receiptDrop'), input: $('pickReceiptLib') };
+  if (S.view === 'photos' && S.photos && S.photos.ready) return { zone: $('v-photos'), photos: true };
+  return null;
+}
+/** ファイルを input に入れて、「選ぶ」で選んだときと同じ処理を動かす（accept に合わないファイルは外す） */
+function feedFiles(input, files) {
+  var acc = String(input.accept || '').split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(String);
+  var ok = Array.prototype.filter.call(files, function (f) {
+    if (!acc.length) return true;
+    var n = String(f.name || '').toLowerCase(), t = String(f.type || '').toLowerCase();
+    return acc.some(function (a) { return a.charAt(0) === '.' ? n.slice(-a.length) === a : /\/\*$/.test(a) ? t.indexOf(a.slice(0, -1)) === 0 || (a === 'image/*' && /\.(jpe?g|png|gif|webp|heic|heif)$/.test(n)) : t === a; });
+  });
+  if (!ok.length) { toast(/image/.test(input.accept) ? '画像のファイルではありません' : 'このファイルはここには入れられません', true); return 0; }
+  if (!input.multiple) ok = ok.slice(0, 1);
+  var dt = new DataTransfer(); ok.forEach(function (f) { dt.items.add(f); });
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return ok.length;
+}
+var DND = { zone: null, t: 0 };
+function dndClear() { document.body.classList.remove('dnd'); if (DND.zone) DND.zone.classList.remove('dropping'); DND.zone = null; }
+window.addEventListener('dragover', function (e) {
+  if (!dndHasFiles(e)) return;
+  e.preventDefault();
+  document.body.classList.add('dnd'); clearTimeout(DND.t); DND.t = setTimeout(dndClear, 400);   // 画面の外に出たら消える
+  var tg = dropTarget(e.target), zone = tg ? tg.zone : null;
+  if (zone && tg.input && !zone.classList.contains('dropbox')) {   // 欄のどこに重ねても、その欄の点線の四角を光らせる（見えているときだけ）
+    var bx = zone.querySelector('.dropbox[data-drop="' + tg.input.id + '"]') || document.querySelector('.dropbox[data-drop="' + tg.input.id + '"]');
+    if (bx && bx.offsetParent) zone = bx;
+  }
+  e.dataTransfer.dropEffect = tg ? 'copy' : 'none';
+  if (zone !== DND.zone) { if (DND.zone) DND.zone.classList.remove('dropping'); DND.zone = zone; if (zone) zone.classList.add('dropping'); }
+});
+window.addEventListener('drop', function (e) {
+  if (!dndHasFiles(e)) return;
+  e.preventDefault();   // 画像をブラウザで開いてしまわないように
+  var tg = dropTarget(e.target), files = e.dataTransfer.files;
+  dndClear();
+  if (!tg || !files || !files.length) { toast('ここにはファイルを入れられません（領収書・写真の欄に落としてください）', true); return; }
+  if (tg.open) tg.open.open = true;
+  if (tg.input) { feedFiles(tg.input, files); return; }
+  var opened = tg.eventId ? openEvPhoto(tg.eventId) : (openPhotoUpload(S.view === 'photos' && PH.album ? curAlbum() : null), true);
+  if (opened && $('upFiles')) feedFiles($('upFiles'), files);
+});
 function openPhotoUpload(preset) {
   var cats = phCats(false);
   if (!cats.length) { toast('カテゴリがありません。管理者が設定 › 写真アルバム で追加してください', true); return; }
@@ -3884,6 +3977,7 @@ function openPhotoUpload(preset) {
     '<div class="hint">同じカテゴリ・日付・タイトルの写真は1つのアルバムにまとまります。</div>' +
     '<label class="btn sec full" for="upFiles" style="display:block;text-align:center;margin-top:6px">📷 写真を選ぶ（複数まとめてOK）</label>' +
     '<input type="file" id="upFiles" accept="image/*" multiple hidden>' +
+    dropBox('upFiles', '写真をここにドラッグ＆ドロップ') +
     '<div class="thumbs" id="upList"></div>' +
     '<label class="switch"><input type="checkbox" id="upOrig"> 元の画質のまま保存（容量が大きくなります）</label>' +
     '<div class="acts"><button type="button" class="btn sec" id="upNo">閉じる</button><button type="button" class="btn" id="upGo" disabled>保存する</button></div>');
@@ -4408,7 +4502,7 @@ document.addEventListener('click', function (e) {
   if (d.gs !== undefined) { var fn = GS.acts[Number(d.gs)]; closeSheet(); if (fn) setTimeout(fn, 10); return; }
   if (d.report) { openReport(d.report); return; }
   if (d.unreport) { unreport(d.unreport); return; }
-  if (d.evphoto) { var pe2 = S.events.filter(function (x) { return x.id === d.evphoto; })[0]; var mc = phCats(true).filter(function (c) { return c.name === '食事会'; })[0]; if (!S.photos || !S.photos.ready || !mc) { toast('写真アルバムが用意されていません（設定 › 写真アルバム）', true); return; } openPhotoUpload({ categoryId: mc.id, date: pe2.date, title: pe2.restaurant }); return; }
+  if (d.evphoto) { openEvPhoto(d.evphoto); return; }
   if (d.store !== undefined) { E.restaurant = d.store; $('eStore').value = d.store; renderStore(); renderNamePreview(); renderCalc(); saveDraft(); return; }
   if (d.folderPick !== undefined) { browseFolders(d.folderPick, d.kind); return; }
   if (d.folderChild) { FB.stack.push({ id: d.folderChild, name: d.name }); browseFolders(d.folderChild, null, true); return; }
@@ -4755,7 +4849,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.6.1', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.7.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
