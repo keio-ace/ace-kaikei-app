@@ -179,6 +179,7 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .notice.err{background:var(--red-soft);color:var(--red)}
 .ixrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:.5px solid var(--line);font-size:14px;line-height:1.5}.ixrow input{margin-top:4px}.ixrow.bad{opacity:.75}
 .notice.info{background:var(--pri-soft);color:var(--pri)}
+.ixstep{border-radius:14px}.ixstep.on{box-shadow:0 0 0 2px var(--pri);padding:1px 10px 10px;margin:8px -10px 0}.ixstep.on .sechead{margin-top:10px}
 .calc{background:var(--soft);border-radius:12px;padding:12px}
 .calc .big{color:var(--pri)}
 .formula{font-size:13px;color:var(--sub);line-height:1.5;margin-top:4px;word-break:break-all}
@@ -1080,7 +1081,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.3.0';
+var APP_VERSION_UI = '2.3.1';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -2621,7 +2622,9 @@ function ixRead(input) {
     // すでにアプリの形式（見出しが「日付・店名・合計…」）なら、AIなしでそのまま確認できる
     var p = parseImportText_(ixTsv(r.values));
     IX.direct = p.headerFound && p.rows.length ? ixTsv(r.values) : '';
+    IX.rows = null; IX.copied = false;
     renderImportCard();
+    ixScrollTo('ixStep2');
   }).catch(function (err) { busy(false); toast(err.message, true); });
 }
 /** 貼った表を読み、名前の対応を作る */
@@ -2649,6 +2652,8 @@ function ixCheck() {
   renderImportCard();
   var pv = $('ixPreview'); if (pv) pv.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+/** 次にすることの場所まで画面を動かす */
+function ixScrollTo(id) { var x = $(id); if (x && x.scrollIntoView) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 function ixName(raw) { return IX.names[normalize_(raw)]; }
 /** 行ごとの問題（名前が決まっていない・支払人を読み込まない など） */
 function ixRowProblems(r) {
@@ -2694,23 +2699,32 @@ function ixPreviewHtml() {
 }
 function renderImportCard() {
   var el = $('importCard'); if (!el) return;
+  // 次にすること：①を読んだ → ②コピー → ③貼る → ④確かめる（④は下に出る）
+  var next = IX.rows ? '' : IX.copied ? 'paste' : IX.values ? 'copy' : '';
+  var here = ' <span class="bd">次はここ</span>';
   el.innerHTML = '<h2>過去の記録の読み込み</h2><div class="hint">スプレッドシートに入力済みの食事会を、アプリの記録として取り込みます。元のスプレッドシートは読むだけで、変更しません。' +
     '名前は推測なので、取り込んだ記録は食事会タブで「読み込み・未チェック」と表示されます。</div>' +
     '<div class="sechead" style="margin:14px 0 6px">① 元のスプレッドシート</div>' +
     '<div class="row"><input type="text" id="ixUrl" class="grow" placeholder="スプレッドシートのURLを貼る" autocomplete="off" value="' + esc(IX.src && IX.src.url || '') + '"><button type="button" class="btn sm" data-ix="read">読む</button></div>' +
     '<label class="pick" style="margin-top:10px">' + ic('doc') + 'ファイルを選ぶ（Excel・CSV）<input type="file" id="ixFile" accept=".xlsx,.xls,.csv,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label>' +
     (IX.values ? '<div class="notice info">「' + esc(IX.title) + '」' + (IX.sheets.length > 1 ? '<select id="ixSheet" class="in" style="margin-top:6px">' + IX.sheets.map(function (n) { return '<option' + (n === IX.sheet ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : 'の「' + esc(IX.sheet) + '」') +
-      '<br>' + IX.values.length + '行を読みました' + (IX.truncated ? '（500行まで）' : '') + '。</div>' +
+      '<br>' + IX.values.length + '行を読みました' + (IX.truncated ? '（500行まで）' : '') + '。<b>まだ食事会の記録にはなっていません。</b>' +
+      (IX.rows ? '' : '次は' + (IX.direct ? '下の「AIなしでそのまま確かめる」か、' : '') + '②の「AIに渡す文章をコピー」を押してください。') + '</div>' +
       (IX.direct ? '<div class="notice">このシートはすでにアプリの形式（日付・店名・合計…）です。<button type="button" class="btn sm" data-ix="direct" style="margin-top:6px">AIなしでそのまま確かめる</button></div>' : '') : '') +
-    '<div class="sechead" style="margin:14px 0 6px">② AIに整えてもらう</div>' +
+    '<div class="ixstep' + (next === 'copy' ? ' on' : '') + '" id="ixStep2"><div class="sechead" style="margin:14px 0 6px">② AIに整えてもらう' + (next === 'copy' ? here : '') + '</div>' +
     '<div class="hint" style="margin-top:0">「AIに渡す文章をコピー」で、整え方の説明・名簿の名前・①の表をまとめてコピーします。ChatGPT・Claude・Gemini などに貼ると、アプリの形式の表が返ってきます。<br>' +
     '<b>※名前と金額がそのAIサービスに送られます。</b>サークルの情報を入れてよいサービスか確かめてから使ってください。</div>' +
     '<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-ix="copy">' + ic('doc') + 'AIに渡す文章をコピー' + (IX.values ? '' : '（表なし）') + '</button><button type="button" class="btn sm sec" data-ix="fmt">形式の説明だけコピー</button></div>' +
-    (IX.values ? '' : '<div class="hint">①でスプレッドシートを読むと、表もいっしょにコピーされます。読まずに、AIにファイルを直接渡してもかまいません。</div>') +
-    '<div class="sechead" style="margin:14px 0 6px">③ AIの答えを貼る</div>' +
+    (IX.values ? '' : '<div class="hint">①でスプレッドシートを読むと、表もいっしょにコピーされます。読まずに、AIにファイルを直接渡してもかまいません。</div>') + '</div>' +
+    '<div class="ixstep' + (next === 'paste' ? ' on' : '') + '" id="ixStep3"><div class="sechead" style="margin:14px 0 6px">③ AIの答えを貼る' + (next === 'paste' ? here : '') + '</div>' +
+    (next === 'paste' ? '<div class="notice info" style="margin-top:0">コピーした文章を AI（ChatGPT・Claude・Gemini など）に貼って送ってください。返ってきた表をコピーして下の欄に貼ると、すぐ確かめられます。<b>まだ食事会の記録にはなっていません。</b></div>' : '') +
     '<textarea id="ixText" rows="6" placeholder="' + esc(IX_HEAD.replace(/\t/g, '　')) + '\n2026-04-16　牛繁 日吉店　6000　榊原　榊原、小松　小松…">' + esc(IX.text || '') + '</textarea>' +
-    '<button type="button" class="btn full sec" data-ix="check" style="margin-top:8px">' + ic('check') + '貼った表を確かめる</button>' +
+    '<button type="button" class="btn full' + (next === 'paste' ? '' : ' sec') + '" data-ix="check" style="margin-top:8px">' + ic('check') + '貼った表を確かめる</button></div>' +
     ixPreviewHtml();
+  // 表を貼ったら、そのまま確かめる（ボタンを押し忘れても進む）
+  $('ixText').addEventListener('paste', function () {
+    setTimeout(function () { var t = $('ixText'); if (t && parseImportText_(t.value).rows.length) ixCheck(); }, 0);
+  });
   $('ixFile').onchange = function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
     if (f.size > 5 * 1024 * 1024) { toast('ファイルが大きすぎます（5MBまで）', true); return; }
@@ -2732,8 +2746,11 @@ function renderImportCard() {
 }
 function ixAction(k) {
   if (k === 'read') { var u = $('ixUrl').value.trim(); if (!u) { toast('スプレッドシートのURLを貼ってください', true); return; } ixRead({ url: u }); }
-  else if (k === 'copy') copyText(ixPrompt(true), IX.values ? 'AIに渡す文章をコピーしました（表つき）。AIに貼ってください' : 'AIに渡す文章をコピーしました。AIに貼って、元の表も渡してください');
-  else if (k === 'fmt') copyText(ixPrompt(false), '形式の説明をコピーしました');
+  else if (k === 'copy' || k === 'fmt') {
+    var full = k === 'copy';
+    copyText(ixPrompt(full), !full ? '形式の説明をコピーしました。AIに貼って、元の表も渡してください' : IX.values ? 'AIに渡す文章をコピーしました（表つき）。AIに貼ってください' : 'AIに渡す文章をコピーしました。AIに貼って、元の表も渡してください')
+      .then(function () { IX.text = $('ixText') ? $('ixText').value : IX.text; IX.copied = true; renderImportCard(); ixScrollTo('ixStep3'); });
+  }
   else if (k === 'direct') { $('ixText').value = IX.direct; ixCheck(); }
   else if (k === 'check') ixCheck();
   else if (k === 'run') ixRun();
@@ -2796,7 +2813,7 @@ function ixRun() {
   }).then(function () {
     busy(false);
     IX.rows = IX.rows.filter(function (r) { return !r.imported; });
-    if (!IX.rows.length) { IX.rows = null; IX.text = ''; }
+    if (!IX.rows.length) { IX.rows = null; IX.text = ''; IX.copied = false; }
     if (errs.length) openSheet('<h3>' + ok + '件を読み込みました</h3><div class="notice err">読み込めなかった記録（' + errs.length + '件）：<br>' + errs.map(esc).join('<br>') + '</div><div class="acts"><button type="button" class="btn" id="ixOk">閉じる</button></div>');
     if ($('ixOk')) $('ixOk').onclick = closeSheet;
     if (ok) { toast(ok + '件を読み込みました（読み込み・未チェック）'); setHF('impun'); go('history'); }
@@ -4405,7 +4422,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.3.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.3.1', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
