@@ -787,7 +787,7 @@ function parseMonths_(s) {
   list.forEach(function (m) { if (!Number.isInteger(m) || m < 1 || m > 12) throw new Error('新歓月は1〜12の数字をカンマ区切りで入力してください'); });
   return list;
 }
-function summarizeBudget_(rec, events) {
+function summarizeBudget_(rec, events, members) {
   var fy = Number(rec.fiscalYear);
   var list = (events || []).filter(function (e) { return Number(e.fiscalYear) === fy && e.status !== 'void'; });
   var s = { fiscalYear: fy, annual: Number(rec.annualBudget), opening: Number(rec.openingUsed || 0),
@@ -803,7 +803,14 @@ function summarizeBudget_(rec, events) {
     if (e.overridden) s.overriddenCount++;
   });
   s.totalUsed = s.opening + s.used;
-  s.remaining = s.annual - s.totalUsed;
+  s.feeIncome = 0;
+  if (members) {
+    var fee = computeFees_(rec, events, members);
+    s.fee = { enabled: fee.enabled, joinFee: fee.joinFee, renewFee: fee.renewFee, newCount: fee.newCount, renewCount: fee.renewCount, income: fee.income };
+    if (fee.enabled) s.feeIncome = fee.income;
+  }
+  s.budgetTotal = s.annual + s.feeIncome;
+  s.remaining = s.budgetTotal - s.totalUsed;
   return s;
 }
 function outstanding_(events) {
@@ -1037,6 +1044,32 @@ function matchImportName_(raw, members) {
   if (part.length >= 1 && part.length <= 3) return { id: part.length === 1 ? part[0].id : '', how: 'guess', cands: part.map(function (m) { return m.id; }) };
   return { id: '', how: 'none', cands: [] };
 }
+function feeSettings_(rec) {
+  var f = rec && rec.feeSettings;
+  if (typeof f === 'string') { try { f = JSON.parse(f || '{}'); } catch (e) { f = {}; } }
+  f = f || {};
+  var num = function (v, d) { var n = toInt_(v); return n === null || n < 0 ? d : n; };
+  return { enabled: f.enabled !== false, joinFee: num(f.joinFee, 3000), renewFee: num(f.renewFee, 0), overrides: f.overrides && typeof f.overrides === 'object' ? f.overrides : {} };
+}
+function computeFees_(rec, events, members) {
+  var fs = feeSettings_(rec), fy = Number(rec.fiscalYear), wasNew = {};
+  (events || []).forEach(function (e) {
+    if (Number(e.fiscalYear) !== fy || e.status === 'void') return;
+    (e.attendees || []).forEach(function (a) { if (a.isNew) wasNew[a.id] = true; });
+  });
+  var rows = [];
+  (members || []).forEach(function (m) {
+    if (m.deleted) return;
+    var guest = m.kind === 'guest';
+    var auto = wasNew[m.id] && !guest ? 'new' : fs.renewFee > 0 && !guest && m.active && !wasNew[m.id] ? 'renew' : 'none';
+    var ov = fs.overrides[m.id];
+    var cat = ov === 'new' || ov === 'renew' || ov === 'none' ? ov : auto;
+    if (cat === 'renew' && fs.renewFee <= 0 && !ov) cat = 'none';
+    rows.push({ id: m.id, name: m.name, cat: cat, auto: cat === auto && !ov, guest: guest, wasNew: !!wasNew[m.id] });
+  });
+  var n = rows.filter(function (r) { return r.cat === 'new'; }).length, k = rows.filter(function (r) { return r.cat === 'renew'; }).length;
+  return { enabled: fs.enabled, joinFee: fs.joinFee, renewFee: fs.renewFee, rows: rows, newCount: n, renewCount: k, income: n * fs.joinFee + k * fs.renewFee };
+}
 </script>
 <script>
 'use strict';
@@ -1047,7 +1080,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.2.0';
+var APP_VERSION_UI = '2.3.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -1270,7 +1303,7 @@ function member(id) { for (var i = 0; i < S.members.length; i++) if (S.members[i
 function stat(id, fy) { var m = S.statuses[String(fy)]; return (m && m[id]) || { isNew: false, grade: '' }; }
 function fyRec(fy) { return fyRecordFor_(fy, S.fys); }
 function fyOfDate(d) { try { return fiscalYearOf_(d, S.fys); } catch (e) { return null; } }
-function budgetOf(fy) { return summarizeBudget_(fyRec(fy), S.events); }
+function budgetOf(fy) { return summarizeBudget_(fyRec(fy), S.events, S.members); }
 function sortedMembers(list) { return list.slice().sort(function (a, b) { return collator.compare(a.name, b.name); }); }
 function frequency() {
   var f = {}, recent = S.events.filter(function (e) { return e.status !== 'void'; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 10);
@@ -1430,7 +1463,7 @@ function onChipTap(el) {
  * 記録（入力）
  * ===================================================================== */
 function newEntry() {
-  var d = S.today;
+  var d = lastActivityDate(S.today, activityDay()); // 直前の活動日（今日が活動日なら今日）
   E = { id: '', baseVersion: 0, requestId: uid(), date: d, newSet: {}, restaurant: '', total: '',
     sel: [], payers: [], paid: {}, individual: false, prices: {}, override: '', reason: '', notes: '', reimbursed: false,
     images: [], receiptIds: [], photoIds: [], order: null, showAllPayers: false, confirmDup: false, receiptDate: '', prevNew: null, gcol: {} };
@@ -1875,13 +1908,16 @@ function renderBudget() {
   var b = budgetOf(S.fy);
   $('remainVal').textContent = yen_(b.remaining) + '円';
   $('remainPill').classList.toggle('neg', b.remaining < 0);
-  var pct = function (v) { return b.annual > 0 ? Math.max(0, Math.min(100, v / b.annual * 100)) : 0; };
+  var base = b.budgetTotal || b.annual;
+  var pct = function (v) { return base > 0 ? Math.max(0, Math.min(100, v / base * 100)) : 0; };
   var rec = fyRec(S.fy);
   var months = [], y = Number(rec.startDate.slice(0, 4)), m = Number(rec.startDate.slice(5, 7));
   var endKey = rec.endDate.slice(0, 7);
   for (var k = 0; k < 18; k++) { var key = y + '-' + String(m).padStart(2, '0'); months.push(key); if (key === endKey) break; m++; if (m > 12) { m = 1; y++; } }
   var maxM = Math.max.apply(null, months.map(function (k2) { return b.byMonth[k2] || 0; }).concat([1]));
-  $('budgetCard').innerHTML = '<h2>' + S.fy + '年度の助成金 <span class="r">予算 ' + yen_(b.annual) + '円</span></h2>' +
+  var fee = b.fee || {};
+  var feeLine = fee.enabled ? '<button type="button" class="link" data-setpage="fy" style="font-size:13px;text-align:left">助成金 ' + yen_(b.annual) + '円 ＋ 会費 ' + yen_(b.feeIncome) + '円（新メンバー ' + fee.newCount + '人×' + yen_(fee.joinFee) + '円' + (fee.renewFee > 0 ? '・継続 ' + fee.renewCount + '人×' + yen_(fee.renewFee) + '円' : '') + '）›</button>' : '';
+  $('budgetCard').innerHTML = '<h2>' + S.fy + '年度の予算 <span class="r">' + yen_(b.budgetTotal) + '円</span></h2>' + feeLine +
     '<div class="muted">あと使える金額</div><div class="big ' + (b.remaining < 0 ? 'neg' : '') + '" id="remainBig" data-v="' + b.remaining + '">' + yen_(b.remaining) + '円</div>' +
     '<div class="bar" aria-hidden="true"><i class="o" data-w="' + pct(b.opening) + '" style="width:0"></i><i class="w" data-w="' + pct(b.welcome) + '" style="width:0"></i><i class="r" data-w="' + pct(b.regular) + '" style="width:0"></i></div>' +
     '<div class="stat"><div><b>' + yen_(b.welcome) + '</b><span>新歓 ' + b.welcomeCount + '回</span></div><div><b>' + yen_(b.regular) + '</b><span>定活 ' + b.regularCount + '回</span></div><div><b>' + yen_(b.opening) + '</b><span>アプリ導入前</span></div></div>' +
@@ -2779,7 +2815,7 @@ function refreshImportViews() { if (S.view === 'history') renderHistory(); if (S
 
 var SET_PAGES = [
   ['account', '', 'アカウント・自分の名前', 'user', 'var(--i-navy)', null, '自分 名前 名簿 紐付け PayPay ペイペイ 受け取りリンク アカウント 更新 再読み込み ログイン'],
-  ['fy', '会計', '会計年度・予算', 'cal', 'var(--i-red)', null, '年度 予算 期間 開始 終了 導入前 使用額 15万円'],
+  ['fy', '会計', '会計年度・予算・会費', 'cal', 'var(--i-red)', null, '年度 予算 期間 開始 終了 導入前 使用額 15万円 会費 入会費 継続費 3000円 新メンバー 活動日 木曜 曜日 日付'],
   ['claim', '会計', 'OB・OG会への提出', 'doc', 'var(--i-blue)', null, '請求書 提出 Word PDF 助成金 OB OG 幹事会 口座 照合'],
   ['part', '会計', '参加歴スプレッドシート', 'table', 'var(--i-green)', null, '参加歴 出席 スプレッドシート 一覧 月別'],
   ['import', '会計', '過去の記録の読み込み', 'table', 'var(--i-indigo)', ['admin'], '読み込み 取り込み インポート スプレッドシート 過去 移行 AI プロンプト ChatGPT Claude Gemini'],
@@ -2952,6 +2988,116 @@ function renderFyCard() {
     '<label class="f">導入前使用額の根拠（例：2026会計データ 6月分まで）</label><input type="text" id="fyNote" value="' + esc(r.openingNote || '') + '"' + dis + '>' +
     '<label class="switch"><input type="checkbox" id="fyConfirmed"' + (r.openingConfirmed ? ' checked' : '') + dis + '> 導入前使用額は元の会計資料と照合済み</label>' +
     (admin ? '<button type="button" class="btn full" id="fySave" style="margin-top:12px">' + S.fy + '年度の設定を保存</button>' : '');
+  var host = $('fyCard').parentNode;
+  if (!$('feeBox')) { var a = document.createElement('div'); a.className = 'card setcard'; a.id = 'feeBox'; host.appendChild(a); }
+  if (!$('actBox')) { var b2 = document.createElement('div'); b2.className = 'card setcard'; b2.id = 'actBox'; host.appendChild(b2); }
+  renderFeeBox(); renderActDay();
+}
+/* =====================================================================
+ * 会費（入会費・継続費）と活動日（設定 › 会計年度・予算・会費）
+ * ===================================================================== */
+var FEE_CAT = { 'new': '入会（新メンバー）', renew: '継続', none: '納めていない' };
+function renderFeeBox() {
+  var el = $('feeBox'); if (!el) return;
+  var admin = S.me.role === 'admin', dis = admin ? '' : ' disabled';
+  var rec = fyRec(S.fy), fs = feeSettings_(rec), f = computeFees_(rec, S.events, S.members);
+  el.innerHTML = '<h2>入会費・継続費（' + S.fy + '年度）</h2>' +
+    '<div class="hint">集めた会費を「あと使える金額」に足します。最初は新メンバーの入会費だけ（継続費 0円＝集めない）。年度ごとに変えられます。' +
+    '新メンバーは、その年度の食事会に新入生として参加し、名簿で「体験者（未入会）」になっていない人から自動で数えます。食事会に来ていない人は下の「確かめる・変える」で足してください。</div>' +
+    '<label class="switch"><input type="checkbox" id="feeOn"' + (fs.enabled ? ' checked' : '') + dis + '> 会費を残り金額に入れる</label>' +
+    '<div class="row"><div class="grow"><label class="f" for="feeJoin">入会費（1人・円）</label><input type="text" inputmode="numeric" id="feeJoin" value="' + fs.joinFee + '"' + dis + '></div>' +
+    '<div class="grow"><label class="f" for="feeRenew">継続費（1人・円。0＝集めない）</label><input type="text" inputmode="numeric" id="feeRenew" value="' + fs.renewFee + '"' + dis + '></div></div>' +
+    '<div class="notice info" id="feeSum">新メンバー ' + f.newCount + '人 × ' + yen_(f.joinFee) + '円' + (f.renewFee > 0 ? ' ＋ 継続 ' + f.renewCount + '人 × ' + yen_(f.renewFee) + '円' : '') + ' ＝ <b>' + yen_(f.income) + '円</b>' + (fs.enabled ? '' : '（残り金額には入れていません）') + '</div>' +
+    '<button type="button" class="btn sec full" id="feeList">' + ic('people') + '会費を納めた人を確かめる・変える</button>' +
+    (admin ? '<button type="button" class="btn full" id="feeSave" style="margin-top:8px">会費の設定を保存</button>' : '');
+  $('feeList').onclick = openFeeList;
+  if ($('feeSave')) $('feeSave').onclick = function () {
+    saveFees({ enabled: $('feeOn').checked, joinFee: $('feeJoin').value.trim(), renewFee: $('feeRenew').value.trim() }, '会費の設定を保存しました');
+  };
+}
+/** 保存：画面をすぐ変え、保存は裏で（失敗したら元に戻す） */
+function saveFees(input, msg) {
+  var fy = S.fy, i = S.fys.findIndex(function (r) { return Number(r.fiscalYear) === fy; });
+  var oldRec = i >= 0 ? S.fys[i] : null, rec = Object.assign({}, fyRec(fy)), cur = feeSettings_(rec);
+  var toInt = function (v, d) { var n = toInt_(v); return n === null ? d : n; };
+  var ov = Object.assign({}, cur.overrides);
+  Object.keys(input.overrides || {}).forEach(function (id) { var v = input.overrides[id]; if (v) ov[id] = v; else delete ov[id]; });
+  rec.feeSettings = { enabled: input.enabled === undefined ? cur.enabled : input.enabled, joinFee: input.joinFee === undefined ? cur.joinFee : toInt(input.joinFee, cur.joinFee),
+    renewFee: input.renewFee === undefined ? cur.renewFee : toInt(input.renewFee, cur.renewFee), overrides: ov };
+  delete rec.isDefault;
+  if (i >= 0) S.fys[i] = rec; else S.fys.push(rec);
+  renderFeeBox(); renderBudget(); toast(msg);
+  return call('saveFeeSettings', fy, input).then(function (r) { S.fys = r.fiscalYears; renderFeeBox(); renderBudget(); })
+    .catch(function (err) { if (oldRec) S.fys[i] = oldRec; else S.fys = S.fys.filter(function (r) { return r !== rec; }); renderFeeBox(); renderBudget(); toast('保存できませんでした：' + err.message, true); });
+}
+/** 会費を納めた人の一覧：推測（新歓に参加した人）を確かめ、名簿から選んで足す・外す。名簿にいない人はここで追加できる */
+function openFeeList() {
+  var fy = S.fy, admin = S.me.role === 'admin', draft = {}, showAll = false;
+  var draw = function () {
+    var rec = Object.assign({}, fyRec(fy)), fs = feeSettings_(rec);
+    rec.feeSettings = Object.assign({}, fs, { overrides: Object.assign({}, fs.overrides, draft) });
+    Object.keys(rec.feeSettings.overrides).forEach(function (k) { if (!rec.feeSettings.overrides[k]) delete rec.feeSettings.overrides[k]; });
+    var f = computeFees_(rec, S.events, S.members), q = normalize_($('fqQ') ? $('fqQ').value : '');
+    var rows = f.rows.filter(function (r) { return (showAll || r.cat !== 'none') && (!q || normalize_(r.name).indexOf(q) >= 0); });
+    var order = { 'new': 0, renew: 1, none: 2 };
+    rows.sort(function (a, b) { return order[a.cat] - order[b.cat] || (a.name < b.name ? -1 : 1); });
+    $('fqSum').innerHTML = '新メンバー <b>' + f.newCount + '人</b>' + (f.renewFee > 0 ? '・継続 <b>' + f.renewCount + '人</b>' : '') + ' ＝ ' + yen_(f.income) + '円';
+    $('fqAll').textContent = showAll ? '納めた人だけ表示' : '名簿の全員を表示（足す）';
+    $('fqList').innerHTML = rows.map(function (r) {
+      var tags = (r.guest ? '<span class="bd red">未入会</span> ' : '') + (r.wasNew ? '<span class="bd w">新歓に参加</span> ' : '') + (r.auto ? '' : '<span class="bd gray">手で変更</span>');
+      var opts = ['new', 'renew', 'none'].filter(function (c) { return c !== 'renew' || f.renewFee > 0 || r.cat === 'renew'; });
+      return '<div class="grow2"><span>' + esc(r.name) + ' ' + tags + (r.guest && r.cat !== 'none' ? '<br><span class="neg" style="font-size:12px">名簿では「体験者（未入会）」です。会費を納めていれば名簿も直してください</span>' : '') + '</span>' +
+        '<select class="in" data-feem="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + '>' + opts.map(function (c) { return '<option value="' + c + '"' + (c === r.cat ? ' selected' : '') + '>' + FEE_CAT[c] + '</option>'; }).join('') + '</select></div>';
+    }).join('') || '<div class="muted">いません。「名簿の全員を表示」から足せます</div>';
+    $('fqList').querySelectorAll('[data-feem]').forEach(function (sel) {
+      sel.onchange = function () {
+        var id = sel.dataset.feem, auto = computeFees_(Object.assign({}, rec, { feeSettings: Object.assign({}, fs, { overrides: {} }) }), S.events, S.members).rows.filter(function (x) { return x.id === id; })[0];
+        draft[id] = auto && auto.cat === sel.value ? '' : sel.value; draw();
+      };
+    });
+  };
+  openSheet('<h3>' + fy + '年度 会費を納めた人</h3><div class="hint">「新歓に参加」はアプリの記録から推測した人です。実際に納めたか確かめてください。食事会に来ていない人は「名簿の全員を表示」から足すか、下で名簿に追加します。</div>' +
+    '<div class="notice info" id="fqSum"></div><input type="search" id="fqQ" placeholder="名前で検索" autocomplete="off" data-nofocus="1">' +
+    '<button type="button" class="link" id="fqAll" style="margin:8px 0"></button><div id="fqList" style="max-height:44vh;overflow:auto"></div>' +
+    (admin ? '<div class="row" style="margin-top:10px"><input type="text" id="fqNew" class="grow" placeholder="名簿にいない人の名前（入会費を納めた人）" autocomplete="off"><button type="button" class="btn sm sec" id="fqAdd">追加</button></div>' : '') +
+    '<div class="acts"><button type="button" class="btn sec" id="fqNo">閉じる</button>' + (admin ? '<button type="button" class="btn" id="fqYes">保存</button>' : '') + '</div>');
+  $('fqQ').addEventListener('input', draw);
+  $('fqAll').onclick = function () { showAll = !showAll; draw(); };
+  $('fqNo').onclick = closeSheet;
+  if ($('fqAdd')) $('fqAdd').onclick = function () {
+    var name = $('fqNew').value.trim().replace(/\s+/g, ' '); if (!name) return;
+    var ex = liveMembers().filter(function (m) { return m.name === name; })[0];
+    if (ex) { draft[ex.id] = 'new'; $('fqNew').value = ''; draw(); toast('名簿の「' + name + '」を新メンバーにしました'); return; }
+    $('fqAdd').disabled = true;
+    call('addMembers', { names: name, kind: 'member' }).then(function (r) {
+      r.added.forEach(function (m) { S.members.push(m); draft[m.id] = 'new'; });
+      $('fqAdd').disabled = false; $('fqNew').value = ''; draw(); toast('「' + name + '」を名簿に追加しました（保存で会費にも入ります）');
+    }).catch(function (err) { $('fqAdd').disabled = false; toast(err.message, true); });
+  };
+  if ($('fqYes')) $('fqYes').onclick = function () {
+    var ov = {}; Object.keys(draft).forEach(function (k) { ov[k] = draft[k]; });
+    closeSheet(); if (Object.keys(ov).length) saveFees({ overrides: ov }, '会費を納めた人を保存しました');
+  };
+  draw();
+}
+/** 活動日（記録の日付の初期値）：今日が活動日なら今日、ほかの日は直前の活動日 */
+var WD_FULL = ['日', '月', '火', '水', '木', '金', '土'];
+function lastActivityDate(today, wd) {
+  var x = new Date(today + 'T00:00:00'); if (isNaN(x)) return today;
+  x.setDate(x.getDate() - ((x.getDay() - wd + 7) % 7));
+  return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+}
+function activityDay() { return S.activityDay === undefined || S.activityDay === null ? 4 : Number(S.activityDay); }
+function renderActDay() {
+  var el = $('actBox'); if (!el) return;
+  var admin = S.me.role === 'admin';
+  el.innerHTML = '<h2>活動日</h2><div class="hint">食事会を記録するときの日付の初期値です。今日が活動日なら今日、ほかの日は直前の活動日が最初から入ります（記録画面で変えられます）。</div>' +
+    '<select id="actDay" class="in"' + (admin ? '' : ' disabled') + '>' + WD_FULL.map(function (w, i) { return '<option value="' + i + '"' + (i === activityDay() ? ' selected' : '') + '>毎週' + w + '曜日</option>'; }).join('') + '</select>';
+  $('actDay').onchange = function () {
+    var prev = activityDay(), v = Number(this.value);
+    S.activityDay = v; toast('活動日を' + WD_FULL[v] + '曜日にしました');
+    call('saveActivityDay', v).catch(function (err) { S.activityDay = prev; renderActDay(); toast('保存できませんでした：' + err.message, true); });
+  };
 }
 function renderClaimCard() {
   if (!$('claimCard')) return; // 設定のその項目を開いているときだけ描く
@@ -3866,6 +4012,8 @@ function go(v) {
   document.querySelectorAll('.view').forEach(function (x) { x.classList.toggle('on', x.id === 'v-' + v); });
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.go === (v === 'entry' ? 'history' : v)); });
   if (v === 'home') renderBudget();
+  // まだ何も入れていない記録は、開くたびに日付を「直前の活動日」に合わせる（日付を自分で変えたときはそのまま）
+  if (v === 'entry' && E && !E.dateSet && !entryInProgress()) E.date = lastActivityDate(S.today, activityDay());
   if (v === 'entry') renderEntry();
   if (v === 'history') { renderExpenses(); renderHistory(); if (S.histOpen) { var el = $('ev-' + S.histOpen); if (el) el.scrollIntoView({ block: 'center' }); } }
   if (v === 'members') renderMembers(); else $('memBar').classList.remove('on');
@@ -4093,7 +4241,7 @@ document.addEventListener('click', function (e) {
     case 'bkWeekly': busy(true); call('installWeeklyBackup').then(function (m) { busy(false); toast(m); }).catch(function (err) { busy(false); toast(err.message, true); }); break;
   }
 });
-$('eDate').addEventListener('change', function () { E.date = this.value; renderEntry(); saveDraft(); });
+$('eDate').addEventListener('change', function () { E.date = this.value; E.dateSet = true; renderEntry(); saveDraft(); });
 $('eStore').addEventListener('input', function () { E.restaurant = this.value; renderStore(); renderNamePreview(); renderSaveBar(tryCalc()); saveDraft(); });
 $('eReceiptDate').addEventListener('change', function () { E.receiptDate = this.value && this.value !== E.date ? this.value : ''; renderNamePreview(); saveDraft(); });
 $('pickReceiptLib').addEventListener('change', function () { addImages(this.files, 'receipt'); this.value = ''; });
@@ -4150,7 +4298,7 @@ function load(refresh, opt) {
   if (refresh && !opt.silent) busy(true, '更新中…');   // 初回はスケルトン表示（全画面の「処理中」は出さない）
   return call('bootstrap').then(function (d) {
     S.me = d.me; S.today = d.today; S.currentFy = d.currentFy; S.fys = d.fiscalYears; S.members = d.members; S.statuses = d.statuses || {};
-    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || [];
+    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.activityDay = d.activityDay; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || [];
     if (!refresh) { S.fy = d.currentFy; if (S.me.role === 'pr' && S.view === 'home') S.view = 'photos'; }
     fillFilters();
     var lastUser = store('ace-last-user');
@@ -4257,7 +4405,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.2.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.3.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
