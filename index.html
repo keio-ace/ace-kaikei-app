@@ -133,6 +133,10 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .rp.ng .dot{width:9px;height:9px;border-radius:50%;border:2px solid currentColor}
 .rp small{font-weight:500;font-size:11.5px;opacity:.85;margin-left:3px}
 .rp.na{color:var(--sub);font-weight:500}
+.rp.part{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.ev.open>.evh{position:sticky;top:var(--hdrH,0px);z-index:3;background:var(--card);padding:8px 0;margin-top:-8px;box-shadow:0 .5px 0 var(--line)}
+.xr{margin:8px 0 4px;padding:8px 10px;border-radius:10px;background:var(--card)}.xr .xrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:.5px solid var(--line)}.xr .xrow:first-of-type{border-top:0}
+.xr .xrow .grow small{display:block;color:var(--sub);font-size:12px}
 .rpw{font-size:12px}
 .ev.sw .evst{position:relative;z-index:1;background:var(--card)}
 .steps{display:flex;align-items:center;gap:4px;margin:2px 0 10px}
@@ -179,7 +183,7 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .notice.err{background:var(--red-soft);color:var(--red)}
 .ixrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:.5px solid var(--line);font-size:14px;line-height:1.5}.ixrow input{margin-top:4px}.ixrow.bad{opacity:.75}
 .notice.info{background:var(--pri-soft);color:var(--pri)}
-.ixstep{border-radius:14px}.ixstep.on{box-shadow:0 0 0 2px var(--pri);padding:1px 10px 10px;margin:8px -10px 0}.ixstep.on .sechead{margin-top:10px}
+.ixstep{border-radius:14px}.ixsum{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 8px}.ixsum td{padding:5px 3px;border-bottom:1px solid var(--line)}.ixsum td.n{text-align:right;white-space:nowrap}.ixstep.on{box-shadow:0 0 0 2px var(--pri);padding:1px 10px 10px;margin:8px -10px 0}.ixstep.on .sechead{margin-top:10px}
 .calc{background:var(--soft);border-radius:12px;padding:12px}
 .calc .big{color:var(--pri)}
 .formula{font-size:13px;color:var(--sub);line-height:1.5;margin-top:4px;word-break:break-all}
@@ -425,6 +429,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
       <div class="hint" style="margin-top:0">レシートを払った人（複数可）。全員が各自で払った場合は「各自」</div>
       <div class="chips" id="payChips"></div>
       <button type="button" class="link" id="payAll">参加者以外から選ぶ</button>
+      <div id="advBox"></div>
     </div>
 
     <div class="sechead">店名・金額</div>
@@ -475,10 +480,10 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
     </details>
     <details class="later" id="laterPaid"><summary>精算・支払いの確認 <small id="owedSum"></small></summary>
       <div id="flowBox"></div>
-      <div class="hint" style="margin-top:12px">その場で支払人に払った人をタップ（あとで本人がアプリから報告することもできます）</div>
+      <div class="hint" style="margin-top:12px" id="paidHint">その場で支払人に払った人をタップ（あとで本人がアプリから報告することもできます）</div>
       <div class="chips" id="paidChips"></div>
       <div class="row" style="margin-top:10px"><button type="button" class="btn sm sec" id="allPaid">全員支払済みにする</button></div>
-      <label class="switch" style="margin-top:6px"><input type="checkbox" id="eReimbursed"> 支払人が会から立替分（助成金）を受け取り済み</label>
+      <label class="switch" style="margin-top:6px"><input type="checkbox" id="eReimbursed"> <span id="eReimbLabel">支払人が会から立替分（助成金）を受け取り済み</span></label>
     </details>
     <details class="later" id="ovBox"><summary>原則と違う金額にする（例外）</summary>
       <div class="hint">原則の計算額も一緒に保存されます。理由は必須です。</div>
@@ -568,7 +573,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
 
 <script>
 /* ===== 計算ルール（Rules.gs と同一ソース。サーバー側でも保存時に必ず再計算される） ===== */
-var RULES_VERSION_="2026.10",REGULAR_PER_PERSON_=500,DEFAULT_ANNUAL_BUDGET_=150000,MAX_RECEIPT_=1000000,MAX_PEOPLE_=200,GRADE_OPTIONS_=["1","2","3","4","M1","M2","別科","OB","その他"],IMPORT_COLS_=[["date",["日付","日にち","開催日","date"]],["restaurant",["店名","店","お店","場所","restaurant"]],["total",["合計","金額","領収書","総額","支払額","total"]],["payers",["支払人","支払者","立替者","払った人","payer"]],["attendees",["参加者","出席者","メンバー","attendees"]],["news",["新入生","新歓","新入","new"]],["subsidy",["助成額","助成金","助成","subsidy"]],["reimbursed",["立替","精算","立替済み","reimbursed"]],["notes",["備考","メモ","注意","notes"]]];
+var RULES_VERSION_="2026.11",REGULAR_PER_PERSON_=500,DEFAULT_ANNUAL_BUDGET_=150000,MAX_RECEIPT_=1000000,MAX_PEOPLE_=200,GRADE_OPTIONS_=["1","2","3","4","M1","M2","別科","OB","その他"],IMPORT_COLS_=[["date",["日付","日にち","開催日","date"]],["restaurant",["店名","店","お店","場所","restaurant"]],["total",["合計","金額","領収書","総額","支払額","total"]],["payers",["支払人","支払者","立替者","払った人","payer"]],["attendees",["参加者","出席者","メンバー","attendees"]],["news",["新入生","新歓","新入","new"]],["subsidy",["助成額","助成金","助成","subsidy"]],["reimbursed",["立替","精算","立替済み","reimbursed"]],["notes",["備考","メモ","注意","notes"]]];
 function isBlank_(v) { return v === '' || v === null || v === undefined; }
 function toInt_(v) {
   if (isBlank_(v)) return null;
@@ -705,26 +710,41 @@ function calcSubsidy_(input) {
   var overridden = subsidy !== calculated;
   if (overridden && reason.length < 3) throw new Error('原則（' + yen_(calculated) + '円）と異なる助成額には例外理由（3文字以上）を記録してください');
 
-  // --- 1人ごとの内訳（目安）：食事代と助成の配分を整数化し、Σが合計に一致するようにする ---
-  var shares = individual ? meals.slice() : distribute_(total, people.map(function () { return 1; }));
-  var subShares = distribute_(subsidy, eligible, shares);
+  // --- 1人ごとの内訳：1円未満は切り捨て。割り切れなかった分（端数）は、だれか1人の分にはせず別に「端数」として出す ---
+  //   食事代＝領収書÷人数（切り捨て）、払う額＝（食事代 − 助成の配分）を切り捨て。
+  //   端数＝領収書 − 助成金 − 全員の払う額の合計（支払人がまとめて払っているので、支払人側の負担になる）
+  var exactShare = function (i) { return individual ? meals[i] : total / n; };
+  // 助成の配分（小数のまま）：助成の対象額の割合で分け、自分の食事代を超えた分はほかの人に回す
+  var sub = people.map(function () { return 0; }), rem = subsidy;
+  var active = people.map(function (p, i) { return i; }).filter(function (i) { return eligible[i] > 0; });
+  for (var round = 0; round <= n && rem > 1e-9 && active.length; round++) {
+    var Wa = active.reduce(function (a, i) { return a + eligible[i]; }, 0), next = [], used = 0;
+    active.forEach(function (i) { var room = exactShare(i) - sub[i], a = rem * eligible[i] / Wa; if (a >= room - 1e-9) { sub[i] += room; used += room; } else next.push(i); });
+    if (next.length === active.length) { active.forEach(function (i) { sub[i] += rem * eligible[i] / Wa; }); rem = 0; break; }
+    rem -= used; active = next;
+  }
+  var exactSub = function (i) { return sub[i]; };
   var lines = people.map(function (p, i) {
+    var share = individual ? meals[i] : Math.floor(total / n + 1e-9);
+    var burden = Math.max(0, Math.floor(exactShare(i) - exactSub(i) + 1e-9));
+    burden = Math.min(burden, share);
     return {
       id: String(p.id), name: String(p.name || ''), grade: isBlank_(p.grade) ? '' : String(p.grade),
       isNew: !!p.isNew,
       mealAmount: individual ? meals[i] : '',
-      mealShare: shares[i],
+      mealShare: share,
       rate: type === 'regular' ? null : (p.isNew ? 1 : 0.5),
-      subsidyShare: subShares[i],
-      burden: shares[i] - subShares[i],
+      subsidyShare: share - burden,
+      burden: burden,
       paid: !!p.paid
     };
   });
+  var remainder = total - subsidy - lines.reduce(function (a, l) { return a + l.burden; }, 0);
 
   var result = {
     rulesVersion: RULES_VERSION_, type: type, total: total, headcount: n, newCount: newCount, oldCount: oldCount,
     individuallyPriced: individual, calculated: calculated, subsidy: subsidy, overridden: overridden,
-    overrideReason: overridden ? reason : '', lines: lines
+    overrideReason: overridden ? reason : '', lines: lines, remainder: remainder
   };
   result.formula = formulaShort_(result);
   result.formulaDoc = formulaDoc_(result);
@@ -800,7 +820,9 @@ function summarizeBudget_(rec, events, members) {
     if (e.type === 'welcome') { s.welcome += v; s.welcomeCount++; } else { s.regular += v; s.regularCount++; }
     var key = String(e.date).slice(0, 7);
     s.byMonth[key] = (s.byMonth[key] || 0) + v;
-    if (!e.reimbursed && v > 0) { s.unreimbursed += v; s.unreimbursedCount++; }
+    // 立替の未受取：支払人への立替（一次）と、さらに立替（二次）の残り
+    var extra = (e.extraReimb || []).filter(function (x) { return !x.done; }).reduce(function (a, x) { return a + Number(x.amount || 0); }, 0);
+    if ((!e.reimbursed && v > 0) || extra > 0) { s.unreimbursed += (!e.reimbursed && v > 0 ? v : 0) + extra; s.unreimbursedCount++; }
     if (e.overridden) s.overriddenCount++;
   });
   s.totalUsed = s.opening + s.used;
@@ -913,18 +935,25 @@ function parseRoster_(values, mapping, existing) {
   });
   return out;
 }
-function settlement_(r, payerIds, names) {
-  payerIds = (payerIds || []).map(String); names = names || {};
+function settlement_(r, payerIds, names, advancerId) {
+  payerIds = (payerIds || []).map(String); names = names || {}; advancerId = String(advancerId || '');
   var lines = (r && r.lines) || [];
   var nameOf = function (id) { for (var i = 0; i < lines.length; i++) if (lines[i].id === id) return lines[i].name; return names[id] || ''; };
   var each = payerIds.indexOf('__each__') >= 0;
   var s = { mode: !payerIds.length ? 'none' : each ? 'each' : payerIds.length > 1 ? 'multi' : 'single',
     total: r ? r.total : 0, subsidy: r ? r.subsidy : 0, reimburse: r ? r.subsidy : 0,
-    payers: [], collect: [], collectTotal: 0, ownBurden: 0, eachReceive: [], explain: r ? settlementExplain_(r) : '' };
+    payers: [], collect: [], collectTotal: 0, ownBurden: 0, eachReceive: [], explain: r ? settlementExplain_(r) : '',
+    remainder: r ? remainderOf_(r) : 0 };
   if (!r) return s;
   if (each) {
     s.eachReceive = lines.map(function (l) { return { id: l.id, name: l.name, amount: l.subsidyShare, pays: l.mealShare }; });
     s.ownBurden = lines.reduce(function (a, l) { return a + l.burden; }, 0);
+    if (advancerId) {
+      s.advancer = { id: advancerId, name: nameOf(advancerId), attends: lines.some(function (l) { return l.id === advancerId; }) };
+      s.give = lines.filter(function (l) { return l.id !== advancerId && l.subsidyShare > 0; })
+        .map(function (l) { return { id: l.id, name: l.name, amount: l.subsidyShare, paid: !!l.paid }; });
+      s.giveTotal = s.give.reduce(function (a, g) { return a + g.amount; }, 0);
+    }
   } else {
     s.payers = payerIds.map(function (id) {
       var l = lines.filter(function (x) { return x.id === id; })[0];
@@ -935,7 +964,7 @@ function settlement_(r, payerIds, names) {
       .map(function (l) { return { id: l.id, name: l.name, amount: l.burden, paid: !!l.paid }; });
     s.collectTotal = s.collect.reduce(function (a, c) { return a + c.amount; }, 0);
   }
-  s.balanced = s.total === s.collectTotal + s.ownBurden + s.reimburse;
+  s.balanced = s.total === s.collectTotal + s.ownBurden + s.reimburse + s.remainder;
   return s;
 }
 function settlementExplain_(r) {
@@ -953,6 +982,12 @@ function settlementExplain_(r) {
   }
   var per = Math.round(r.total / n * 10) / 10;
   return '1人あたり ' + yen_(r.total) + '÷' + n + '＝' + per.toLocaleString('ja-JP') + '円 → 新入生 ' + r.newCount + '人×100% ＋ 既存生 ' + r.oldCount + '人×50% ＝ ' + yen_(r.calculated) + '円（1円未満切り捨て）';
+}
+function remainderOf_(r) {
+  if (r.remainder !== undefined && r.remainder !== null && r.remainder !== '') return Number(r.remainder);
+  var lines = r.lines || r.attendees || [];
+  var total = Number(r.total !== undefined ? r.total : r.receiptTotal) || 0, sub = Number(r.subsidy) || 0;
+  return lines.length ? total - sub - lines.reduce(function (a, l) { return a + Number(l.burden || 0); }, 0) : 0;
 }
 function importInt_(v) {
   var s = String(v === undefined || v === null ? '' : v).normalize('NFKC').replace(/[,，円¥￥\s]/g, '');
@@ -1004,7 +1039,10 @@ function parseImportText_(text) {
   var headerFound = !!cols;
   if (!cols) cols = { date: 0, restaurant: 1, total: 2, payers: 3, attendees: 4, news: 5, subsidy: 6, reimbursed: 7, notes: 8 };
   var get = function (r, k) { return cols[k] === undefined ? '' : (r[cols[k]] || ''); };
-  var rows = table.slice(start).map(function (r, i) {
+  var headDate = headerFound ? normalize_(table[start - 1][cols.date]) : '';
+  var rows = table.slice(start).map(function (r, i) { return { r: r, line: start + i + 1 }; })
+    .filter(function (x) { return !headDate || normalize_(x.r[cols.date]) !== headDate; })   // 分けて貼った答えの2つ目以降の見出し
+    .map(function (x) { var r = x.r, i = x.line - start - 1;
     var errors = [];
     var rawDate = get(r, 'date'), date = importDate_(rawDate);
     if (!date) errors.push('日付が読めません（' + (rawDate || '空欄') + '）。年月日で書いてください');
@@ -1023,10 +1061,110 @@ function parseImportText_(text) {
     if (subRaw && subsidy === null) errors.push('助成額が読めません（' + subRaw + '）');
     var rb = normalize_(get(r, 'reimbursed'));
     var reimbursed = rb ? /済|完了|yes|true|○|〇|✓|done/.test(rb) && !/未/.test(rb) : null;
-    return { line: start + i + 1, date: date, restaurant: restaurant, total: total, payers: payers, each: each, attendees: attendees, news: news,
+    return { line: x.line, date: date, restaurant: restaurant, total: total, payers: payers, each: each, attendees: attendees, news: news,
       subsidy: subsidy, reimbursed: reimbursed, notes: get(r, 'notes').slice(0, 500), errors: errors };
   });
   return { rows: rows, headerFound: headerFound };
+}
+function ledgerToImportText_(values, title, fallbackYear) {
+  var no = { found: false };
+  values = values || [];
+  var nk = function (c) { return normalize_(String(c || '')).replace(/\s+/g, ''); };
+  var col = null, hr = -1;
+  for (var h = 0; h < Math.min(60, values.length) && !col; h++) {
+    var c = {};
+    values[h].forEach(function (cell, i) {
+      var k = nk(cell);
+      if (!k) return;
+      if (c.date === undefined && k.indexOf('日付') === 0) c.date = i;
+      else if (c.kind === undefined && k === '扱い') c.kind = i;
+      else if (c.reimb === undefined && k.indexOf('立替') === 0 && k.indexOf('受取') < 0 && k.indexOf('額') < 0) c.reimb = i;
+      else if (c.total === undefined && k.indexOf('領収書') >= 0 && k.indexOf('金額') >= 0) c.total = i;
+      else if (c.formula === undefined && k.indexOf('計算式') >= 0) c.formula = i;
+      else if (c.subsidy === undefined && k.indexOf('助成') === 0 && k.indexOf('金額') >= 0) c.subsidy = i;
+      else if (c.store === undefined && k.indexOf('店名') >= 0) c.store = i;
+      else if (c.payer === undefined && k.indexOf('支払') === 0) c.payer = i;
+      else if (c.att === undefined && k.indexOf('参加者') >= 0) c.att = i;
+      else if (c.notes === undefined && k.indexOf('備考') === 0) c.notes = i;
+      else if (c.receipt === undefined && k === '領収書') c.receipt = i;
+    });
+    if (c.date !== undefined && c.total !== undefined && c.store !== undefined && c.att !== undefined) { col = c; hr = h; }
+  }
+  if (!col) return no;
+  var ym = /(20\d\d)/.exec(String(title || ''));
+  var year = ym ? Number(ym[1]) : Number(fallbackYear) || new Date().getFullYear();
+  var cell = function (r, k) { return col[k] === undefined ? '' : String(r[col[k]] === undefined || r[col[k]] === null ? '' : r[col[k]]).normalize('NFKC').trim(); };
+  var clean = function (v) { return String(v || '').replace(/[\t\r\n]+/g, ' ').trim(); };
+  // 参加者：カッコの中の「、」では区切らない
+  var people = function (v) {
+    var out = [], cur = '', depth = 0;
+    String(v || '').normalize('NFKC').split('').forEach(function (ch) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth = Math.max(0, depth - 1);
+      if (!depth && /[、,，\n;；]/.test(ch)) { out.push(cur); cur = ''; } else cur += ch;
+    });
+    out.push(cur);
+    return out.map(function (t) {
+      t = t.trim().replace(/(さん|くん|君|ちゃん|先輩|氏)$/, '');
+      if (!t) return null;
+      var m = /^\((.+)\)$/.exec(t);
+      if (m && m[1].indexOf('(') < 0) return { name: m[1].trim(), old: true, memo: '' };
+      m = /^([^()]+?)\s*\((.+)\)$/.exec(t);
+      if (m) return { name: m[1].trim(), old: false, memo: m[2].trim() };
+      return { name: t, old: false, memo: '' };
+    }).filter(function (p) { return p && p.name && p.name !== '-' && p.name !== 'なし'; });
+  };
+  var lines = [IMPORT_COLS_.map(function (d) { return d[1][0]; }).join('\t')];
+  var months = [], cur = null, curMonth = 0, prevMonth = 0, grand = { sum: 0, sheetSum: null }, count = 0;
+  var setMonth = function (m) {
+    if (prevMonth && m < prevMonth - 5) year++;   // 12月 → 1月 のように戻ったら次の年
+    prevMonth = m; curMonth = m;
+  };
+  for (var i = hr + 1; i < values.length; i++) {
+    var r = values[i], d0 = nk(r[col.date]);
+    var mm = /^(\d{1,2})月$/.exec(d0);
+    if (mm) { setMonth(Number(mm[1])); cur = { label: year + '年' + curMonth + '月', count: 0, sum: 0, sheetSum: null }; months.push(cur); continue; }
+    if (/^(計|合計|小計)$/.test(d0)) { if (cur) cur.sheetSum = importInt_(cell(r, 'total')); continue; }
+    if (/^総計/.test(d0)) { grand.sheetSum = importInt_(cell(r, 'total')); break; }
+    var total = cell(r, 'total'), store = cell(r, 'store'), att = cell(r, 'att');
+    if (!total && !store && !att) continue;
+    var date = '', md;
+    if ((md = /^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})日?$/.exec(d0))) { year = Number(md[1]); setMonth(Number(md[2])); date = importDate_(md[1] + '-' + md[2] + '-' + md[3]); }
+    else if ((md = /^(\d{1,2})[\/月](\d{1,2})日?$/.exec(d0))) { setMonth(Number(md[1])); date = importDate_(year + '-' + md[1] + '-' + md[2]); }
+    else if ((md = /^(\d{1,2})日?$/.exec(d0)) && curMonth) date = importDate_(year + '-' + curMonth + '-' + md[1]);
+    var ps = people(att), kind = cell(r, 'kind'), welcome = /新歓/.test(kind), anyOld = ps.some(function (p) { return p.old; });
+    var news = welcome && anyOld ? ps.filter(function (p) { return !p.old; }).map(function (p) { return p.name; }) : [];
+    var rb = cell(r, 'reimb'), reimb = !rb ? '' : /未/.test(rb) ? '未' : /✅|済|完了|✓|○|〇/.test(rb) ? '済' : '';
+    var memo = [];
+    if (cell(r, 'notes')) memo.push(cell(r, 'notes'));
+    ps.forEach(function (p) { if (p.memo) memo.push(p.name + '：' + p.memo); });
+    if (welcome && !anyOld) memo.push('推測：新歓の回だが、参加者のカッコ（既存生）の印がないので新入生を区別していない');
+    if (!date) memo.push('日付が読めない（元の表：「' + (cell(r, 'date') || '空欄') + '」）');
+    var payer = cell(r, 'payer');
+    if (!ps.length && payer) { memo.push('支払い：' + payer + '（参加者が書かれていないので読み込まない）'); payer = ''; }
+    if (rb && !reimb) memo.push('立替：' + rb);
+    if (cell(r, 'formula')) memo.push('計算式：' + cell(r, 'formula'));
+    if (cell(r, 'receipt')) memo.push('領収書：' + cell(r, 'receipt'));
+    memo.push('元の表の' + (i + 1) + '行目');
+    lines.push([date || cell(r, 'date') || '?', store, total, payer, ps.map(function (p) { return p.name; }).join('、'), news.join('、'),
+      cell(r, 'subsidy'), reimb, memo.join('／')].map(clean).join('\t'));
+    var n = importInt_(total) || 0;
+    count++; grand.sum += n;
+    if (cur) { cur.count++; cur.sum += n; }
+  }
+  if (!count) return no;
+  return { found: true, text: lines.join('\n'), year: year, count: count, months: months.filter(function (m) { return m.count || m.sheetSum; }), grand: grand };
+}
+function eachGives_(events) {
+  var rows = [];
+  (events || []).forEach(function (e) {
+    if (e.status === 'void' || (e.payerIds || [])[0] !== '__each__' || !e.advancerId) return;
+    (e.attendees || []).forEach(function (a) {
+      if (a.paid || a.id === e.advancerId || Number(a.subsidyShare || 0) <= 0) return;
+      rows.push({ eventId: e.id, date: e.date, restaurant: e.restaurant, advancerId: e.advancerId, advancerName: e.reimburseTo || '', memberId: a.id, name: a.name, amount: Number(a.subsidyShare || 0) });
+    });
+  });
+  return rows;
 }
 function matchImportName_(raw, members) {
   var k = normalize_(raw);
@@ -1081,7 +1219,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.3.1';
+var APP_VERSION_UI = '2.6.1';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -1315,7 +1453,7 @@ function frequency() {
 /** 会員チップ。role: att / pay / paid / roster / hpaid / view */
 function chip(m, role, opt) {
   opt = opt || {};
-  var cls = 'chip ' + (role === 'pay' ? 'payer ' : role === 'paid' || role === 'hpaid' ? 'paid ' : '') + (opt.on ? 'on ' : '') + (opt.rep ? 'rep ' : '') + (m.kind === 'guest' ? 'guest ' : '') + (opt.off ? 'off' : '');
+  var cls = 'chip ' + (role === 'pay' || role === 'adv' ? 'payer ' : role === 'paid' || role === 'hpaid' ? 'paid ' : '') + (opt.on ? 'on ' : '') + (opt.rep ? 'rep ' : '') + (m.kind === 'guest' ? 'guest ' : '') + (opt.off ? 'off' : '');
   var tag = opt.isNew ? '<span class="t">新</span>' : (opt.prevNew ? '<span class="pn">前回新</span>' : '');
   var g = opt.grade ? '<span class="g">' + esc(opt.grade) + '</span>' : '';
   var amt = opt.amt !== undefined ? '<span class="amt">' + esc(opt.amt) + '</span>' : '';
@@ -1451,6 +1589,7 @@ function onChipTap(el) {
   var id = el.dataset.mid, role = el.dataset.role;
   if (role === 'att') { toggleAttendee(id); return; }
   if (role === 'pay') { togglePayer(id); return; }
+  if (role === 'adv') { E.advancer = E.advancer === id ? '' : id; E.advTouched = true; renderPeople(); renderCalc(); saveDraft(); return; }
   if (role === 'paid') { if (E.paid[id]) delete E.paid[id]; else E.paid[id] = true; renderPaid(); saveDraft(); return; }
   if (role === 'roster') {
     if (S.memSelect) { if (S.memSel[id]) delete S.memSel[id]; else S.memSel[id] = 1; renderMembers(); return; }
@@ -1467,7 +1606,7 @@ function newEntry() {
   var d = lastActivityDate(S.today, activityDay()); // 直前の活動日（今日が活動日なら今日）
   E = { id: '', baseVersion: 0, requestId: uid(), date: d, newSet: {}, restaurant: '', total: '',
     sel: [], payers: [], paid: {}, individual: false, prices: {}, override: '', reason: '', notes: '', reimbursed: false,
-    images: [], receiptIds: [], photoIds: [], order: null, showAllPayers: false, confirmDup: false, receiptDate: '', prevNew: null, gcol: {} };
+    images: [], receiptIds: [], photoIds: [], order: null, showAllPayers: false, advancer: '', advTouched: false, legacyEach: false, confirmDup: false, receiptDate: '', prevNew: null, gcol: {} };
   // 設定の「デフォルトの支払人」（人ごと）を最初から選んでおく。記録ごとに変えられる
   var dp = S.me && S.me.defaultPayerId;
   if (dp && (dp === EACH || (member(dp) && !member(dp).deleted))) E.payers = [dp];
@@ -1493,7 +1632,7 @@ function memberOrder() {
 }
 function toggleAttendee(id) {
   var i = E.sel.indexOf(id);
-  if (i >= 0) { E.sel.splice(i, 1); delete E.paid[id]; delete E.prices[id]; delete E.newSet[id]; var p = E.payers.indexOf(id); if (p >= 0) E.payers.splice(p, 1); }
+  if (i >= 0) { E.sel.splice(i, 1); delete E.paid[id]; delete E.prices[id]; delete E.newSet[id]; var p = E.payers.indexOf(id); if (p >= 0) E.payers.splice(p, 1); if (E.advancer === id) E.advancer = ''; }
   else E.sel.push(id);
   renderPeople(); renderCalc(); saveDraft();
   popChip(id, 'att');
@@ -1573,9 +1712,22 @@ function renderPeople() {
   ph += '<button type="button" class="chip payer' + (E.payers[0] === EACH ? ' on' : '') + '" data-mid="' + EACH + '" data-role="pay">各自</button>';
   $('payChips').innerHTML = sel.length || E.showAllPayers ? ph : '<span class="muted">先に参加者を選んでください</span> ' + ph;
   $('payAll').textContent = E.showAllPayers ? '参加者だけ表示' : '参加者以外から選ぶ';
+  renderAdvancer();
   renderMeals();
   renderPaid();
   renderTypeAuto();
+}
+/** 各自払いの「助成金の立替者」：その場で自分以外の全員に助成分を渡し、全員分の助成金を会の口座から受け取る人（ふつうは会計担当） */
+function renderAdvancer() {
+  var box = $('advBox'); if (!box) return;
+  if (E.payers[0] !== EACH) { box.innerHTML = ''; return; }
+  var me = S.me && S.me.memberId;
+  if (!E.advancer && !E.advTouched && !E.legacyEach && me && E.sel.indexOf(me) >= 0) E.advancer = me;   // 最初は自分（参加していれば）
+  var ids = E.sel.slice(); if (E.advancer && ids.indexOf(E.advancer) < 0) ids.push(E.advancer);
+  box.innerHTML = '<div class="sechead" style="margin:14px 0 4px">助成金の立替者' + (E.advancer ? '' : ' <span class="bd warn">選んでください</span>') + '</div>' +
+    '<div class="hint" style="margin-top:0">その場で自分以外の全員に助成分（定活は500円、新歓は新入生100%・既存生50%の分）を渡し、あとで全員分の助成金を会の口座から受け取る人（ふつうは会計担当）。</div>' +
+    '<div class="chips">' + (ids.length ? ids.map(function (id) { var m = member(id); return m ? chip(m, 'adv', { on: E.advancer === id, isNew: attIsNew(id) }) : ''; }).join('') : '<span class="muted">先に参加者を選んでください</span>') + '</div>' +
+    (E.legacyEach && !E.advancer ? '<div class="hint">以前の記録（立替者なし・会の口座から各自に返す）として保存することもできます。</div>' : '');
 }
 var ATT_GROUPS = [['1', '1年生'], ['2', '2年生'], ['3', '3年生'], ['4', '4年生'], ['x', 'その他・学年未設定']];
 function attGroup(g) { return /^[1-4]$/.test(String(g || '')) ? String(g) : 'x'; }
@@ -1633,7 +1785,7 @@ function renderCalc() {
     $('cError').style.display = 'none';
     $('cLines').innerHTML = '<table class="lines"><tr><th>名前</th><th>食事代</th><th>助成</th><th>支払人に払う</th></tr>' + r.lines.map(function (l) {
       return '<tr><td>' + esc(l.name) + (l.isNew ? '（新）' : '') + '</td><td>' + yen_(l.mealShare) + '</td><td>' + yen_(l.subsidyShare) + '</td><td>' + yen_(l.burden) + '</td></tr>';
-    }).join('') + '</table><div class="muted" style="margin-top:4px">' + (r.individuallyPriced ? '入力した各自の食事代から計算しています。' : '領収書合計を人数で均等に割っています（1円単位の端数は自動で配分）。') + '</div>';
+    }).join('') + '</table><div class="muted" style="margin-top:4px">' + (r.individuallyPriced ? '入力した各自の食事代から計算しています。' : '領収書合計を人数で均等に割っています（1円未満は切り捨て）。' + (r.remainder > 0 ? '割り切れなかった <b>' + yen_(r.remainder) + '円</b> は、だれか1人の分にはせず「端数」として別にしています（支払人がまとめて払った額に含まれます）。' : '')) + '</div>';
     if (fy) {
       var b = budgetOf(fy), prev = 0;
       if (E.id) { var pe = S.events.filter(function (x) { return x.id === E.id; })[0]; if (pe && pe.status !== 'void' && Number(pe.fiscalYear) === fy) prev = Number(pe.subsidy); }
@@ -1648,14 +1800,19 @@ function renderFlow(r) {
   var box = $('flowBox'); if (!box) return;
   if (!r) { box.innerHTML = '<div class="muted">参加者・金額・支払人を入れると、助成金・支払人が会の口座から受け取る額・各自が払う額を表示します。</div>'; return; }
   var names = {}; S.members.forEach(function (m) { names[m.id] = m.name; });
-  var st = settlement_(r, E.payers, names);
+  var st = settlement_(r, E.payers, names, E.payers[0] === EACH ? E.advancer : '');
   var row = function (label, amt, sub, strong) {
     return '<div class="flow' + (strong ? ' strong' : '') + '"><div class="grow"><div>' + label + '</div>' + (sub ? '<div class="muted">' + sub + '</div>' : '') + '</div><b>' + yen_(amt) + '円</b></div>';
   };
   var html = '';
   if (st.mode === 'none') html = '<div class="muted">支払人を選ぶと、受け取る額を表示します。</div>' + row('助成金（会の口座から出る額）', st.subsidy, esc(st.explain), true);
-  else if (st.mode === 'each') {
-    html = row('助成金（会の口座から出る額）', st.subsidy, esc(st.explain), true) +
+  else if (st.mode === 'each' && st.advancer) {
+    var an = esc(st.advancer.name);
+    html = row('🏦 会の口座 → ' + an + 'さん（助成金の立替分）', st.reimburse, '＝助成金（' + an + 'さん自身の分も含む全員分）。' + esc(st.explain), true) +
+      '<div class="muted" style="margin:6px 0 4px">各自払い：それぞれ自分の分を全額払い、' + an + 'さんがその場で自分以外の全員に助成分を渡します（' + st.give.length + '人・' + yen_(st.giveTotal) + '円）。</div>' +
+      st.give.map(function (x) { return row('💴 ' + an + 'さん → ' + esc(x.name) + 'さん', x.amount, '助成分'); }).join('');
+  } else if (st.mode === 'each') {
+    html = '<div class="notice">各自払いのときは、上の「助成金の立替者」を選んでください（その場で全員に助成分を渡す人）。</div>' + row('助成金（会の口座から出る額）', st.subsidy, esc(st.explain), true) +
       '<div class="muted" style="margin:6px 0 4px">各自払い：それぞれ自分の分を払い、会の口座から各自に助成分を返します。</div>' +
       st.eachReceive.map(function (x) { return row('🏦 会の口座 → ' + esc(x.name) + 'さん', x.amount, '自分で払った ' + yen_(x.pays) + '円のうち'); }).join('');
   } else {
@@ -1665,7 +1822,8 @@ function renderFlow(r) {
       row('👥 参加者 → ' + who + 'さん（その場で集める額）', st.collectTotal, st.collect.length + '人分（下の一覧）') +
       row(who + 'さん自身の負担', st.ownBurden, st.payers.some(function (p) { return !p.attends; }) ? '支払人が参加していない場合は0円' : '');
   }
-  html += '<div class="muted" style="margin-top:6px">検算：領収書 ' + yen_(st.total) + '円 ＝ 集める額 ' + yen_(st.collectTotal) + ' ＋ 支払人の負担 ' + yen_(st.ownBurden) + ' ＋ 口座から ' + yen_(st.reimburse) + (st.balanced ? ' <span class="pos">✓</span>' : ' <span class="neg">✕ 一致しません</span>') + '</div>';
+  if (st.remainder > 0) html += row('端数（割り切れなかった分）', st.remainder, '1円未満の切り捨てで余った分。だれか1人の食べた分にはしません' + (st.mode === 'each' ? '' : '（' + (st.mode === 'none' ? '支払人' : esc(st.payers.map(function (p) { return p.name; }).join('・')) + 'さん') + 'がまとめて払った額に含まれます）'));
+  html += '<div class="muted" style="margin-top:6px">検算：領収書 ' + yen_(st.total) + '円 ＝ 集める額 ' + yen_(st.collectTotal) + ' ＋ ' + (st.mode === 'each' ? '各自の負担 ' : '支払人の負担 ') + yen_(st.ownBurden) + ' ＋ 口座から ' + yen_(st.reimburse) + (st.remainder ? ' ＋ 端数 ' + yen_(st.remainder) : '') + (st.balanced ? ' <span class="pos">✓</span>' : ' <span class="neg">✕ 一致しません</span>') + '</div>';
   box.innerHTML = html;
 }
 function renderPaid(r) {
@@ -1674,18 +1832,23 @@ function renderPaid(r) {
   var byId = {}; if (r) r.lines.forEach(function (l) { byId[l.id] = l; });
   document.querySelectorAll('.mealInfo').forEach(function (el) {
     var l = byId[el.dataset.id], isPayer = E.payers.indexOf(el.dataset.id) >= 0;
-    el.innerHTML = l ? '助成 ' + yen_(l.subsidyShare) + '円・' + (E.payers[0] === EACH ? '会から ' + yen_(l.subsidyShare) + '円受け取る' : isPayer ? '支払人（自己負担 ' + yen_(l.burden) + '円）' : '支払人に払う <b>' + yen_(l.burden) + '円</b>') : '';
+    var advN = E.advancer && member(E.advancer) ? member(E.advancer).name : '';
+    el.innerHTML = l ? '助成 ' + yen_(l.subsidyShare) + '円・' + (E.payers[0] === EACH ? (el.dataset.id === E.advancer ? '立替者（全員分を会から受け取る）' : advN ? esc(advN) + 'さんから ' + yen_(l.subsidyShare) + '円受け取る' : '会から ' + yen_(l.subsidyShare) + '円受け取る') : isPayer ? '支払人（自己負担 ' + yen_(l.burden) + '円）' : '支払人に払う <b>' + yen_(l.burden) + '円</b>') : '';
   });
   var each = E.payers[0] === EACH;
-  var burdens = {}; if (r) r.lines.forEach(function (l) { burdens[l.id] = l.burden; });
-  var targets = E.sel.filter(function (id) { return E.payers.indexOf(id) < 0; });
-  if (each) { $('paidChips').innerHTML = '<span class="muted">「各自」払いなので回収は不要です</span>'; $('owedSum').textContent = ''; return; }
+  // 各自払い：立替者が自分以外の全員に助成分を渡したかを確認する（向きが逆）
+  $('paidHint').textContent = each ? '立替者がその場で助成分を渡した人をタップ' : 'その場で支払人に払った人をタップ（あとで本人がアプリから報告することもできます）';
+  $('allPaid').textContent = each ? '全員に渡し済みにする' : '全員支払済みにする';
+  $('eReimbLabel').textContent = each ? '立替者が会から助成金の立替分（全員分）を受け取り済み' : '支払人が会から立替分（助成金）を受け取り済み';
+  var burdens = {}; if (r) r.lines.forEach(function (l) { burdens[l.id] = each ? l.subsidyShare : l.burden; });
+  var targets = E.sel.filter(function (id) { return each ? id !== E.advancer : E.payers.indexOf(id) < 0; });
+  if (each && !E.advancer) { $('paidChips').innerHTML = '<span class="muted">' + (E.legacyEach ? '以前の記録（会の口座から各自に返す）なので確認は不要です' : '助成金の立替者を選ぶと、助成分を渡したかを確認できます') + '</span>'; $('owedSum').textContent = ''; return; }
   $('paidChips').innerHTML = targets.length ? targets.map(function (id) {
     var m = member(id); return m ? chip(m, 'paid', { on: !!E.paid[id], isNew: attIsNew(id), amt: burdens[id] !== undefined ? yen_(burdens[id]) + '円' : '' }) : '';
   }).join('') : '<span class="muted">' + (E.sel.length ? '支払人以外の参加者がいません' : '参加者を選ぶと表示されます') + '</span>';
   var owed = targets.filter(function (id) { return !E.paid[id] && (burdens[id] || 0) > 0; });
   var sum = owed.reduce(function (s, id) { return s + (burdens[id] || 0); }, 0);
-  $('owedSum').textContent = owed.length ? '未回収 ' + owed.length + '人・' + yen_(sum) + '円' : (targets.length ? '全員回収済み' : '');
+  $('owedSum').textContent = owed.length ? (each ? '未渡し ' : '未回収 ') + owed.length + '人・' + yen_(sum) + '円' : (targets.length ? (each ? '全員に渡し済み' : '全員回収済み') : '');
 }
 function renderSaveBar(c) {
   var on = S.view === 'entry';
@@ -1693,12 +1856,13 @@ function renderSaveBar(c) {
   if (!on) return;
   var r = c && c.r;
   var fy = entryFy(), b = fy ? budgetOf(fy) : null;
-  $('saveSum').innerHTML = r ? '助成 <b>' + yen_(r.subsidy) + '円</b>' + (E.payers.length && E.payers[0] !== EACH ? '<span style="margin-left:6px">支払人の受取 ' + yen_(r.subsidy) + '円</span>' : '') + '<br>' + r.headcount + '人・' + (entryType() === 'welcome' ? '新歓' : '定活') + (E.restaurant ? '・' + esc(E.restaurant.slice(0, 14)) : '') : '<span>' + esc(missingText()) + '</span>';
+  $('saveSum').innerHTML = r ? '助成 <b>' + yen_(r.subsidy) + '円</b>' + (E.payers.length && E.payers[0] !== EACH ? '<span style="margin-left:6px">支払人の受取 ' + yen_(r.subsidy) + '円</span>' : E.payers[0] === EACH && E.advancer ? '<span style="margin-left:6px">立替者の受取 ' + yen_(r.subsidy) + '円</span>' : '') + '<br>' + r.headcount + '人・' + (entryType() === 'welcome' ? '新歓' : '定活') + (E.restaurant ? '・' + esc(E.restaurant.slice(0, 14)) : '') : '<span>' + esc(missingText()) + '</span>';
   $('saveBtn').textContent = E.id ? '更新する' : '保存する';
 }
 function missingText() {
   if (!E.sel.length) return '参加者を選択';
   if (!E.payers.length) return '支払人を選択';
+  if (E.payers[0] === EACH && !E.advancer && !E.legacyEach) return '助成金の立替者を選択';
   if (!E.restaurant.trim()) return '店名を入力';
   if (E.total === '') return '金額を入力';
   var c = tryCalc(); return c.err || '';
@@ -1816,7 +1980,7 @@ function doSave(r) {
     busy(true, '保存中…');
     var payload = {
       id: E.id, baseVersion: E.baseVersion, origPaid: E.origPaid || {}, origReimbursed: E.id ? !!E.origReimbursed : undefined, requestId: E.requestId, date: E.date, type: entryType(), restaurant: E.restaurant.trim(),
-      total: toInt_(E.total), payerIds: E.payers.slice(), individual: E.individual,
+      total: toInt_(E.total), payerIds: E.payers.slice(), advancerId: E.payers[0] === EACH ? E.advancer : '', individual: E.individual,
       attendees: E.sel.map(function (id) { return { id: id, isNew: attIsNew(id), paid: !!E.paid[id], mealAmount: E.individual ? E.prices[id] : '' }; }),
       overrideAmount: E.override, overrideReason: E.reason, notes: E.notes, reimbursed: E.reimbursed, confirmDuplicate: E.confirmDup,
       receiptFileIds: E.receiptIds.concat(E.images.filter(function (i) { return i.cat === 'receipt'; }).map(function (i) { return i.id; })),
@@ -1867,6 +2031,7 @@ function editEvent(id) {
   E.sel = e.attendees.map(function (a) { return a.id; });
   e.attendees.forEach(function (a) { if (a.isNew) E.newSet[a.id] = true; if (a.paid) E.paid[a.id] = true; if (e.individuallyPriced) E.prices[a.id] = String(a.mealAmount); });
   E.payers = (e.payerIds || []).slice(); E.individual = !!e.individuallyPriced;
+  E.advancer = e.advancerId || ''; E.advTouched = true; E.legacyEach = E.payers[0] === EACH && !e.advancerId;
   E.override = e.overridden ? String(e.subsidy) : ''; E.reason = e.overridden ? e.overrideReason : '';
   E.notes = e.notes || ''; E.reimbursed = !!e.reimbursed; E.origReimbursed = !!e.reimbursed; E.origPaid = Object.assign({}, E.paid); E.receiptIds = (e.receiptFileIds || []).slice(); E.photoIds = (e.photoFileIds || []).slice();
   go('entry'); window.scrollTo(0, 0);
@@ -1876,7 +2041,7 @@ function editEvent(id) {
 var DRAFT_KEY = 'ace-kaikei-draft-v1';
 function saveDraft() {
   if (!E || E.id) return;
-  var d = { date: E.date, newSet: E.newSet, restaurant: E.restaurant, total: E.total, sel: E.sel, payers: E.payers, paid: E.paid, individual: E.individual,
+  var d = { date: E.date, newSet: E.newSet, restaurant: E.restaurant, total: E.total, sel: E.sel, payers: E.payers, advancer: E.advancer, advTouched: E.advTouched, paid: E.paid, individual: E.individual,
     prices: E.prices, override: E.override, reason: E.reason, notes: E.notes, reimbursed: E.reimbursed, requestId: E.requestId, receiptDate: E.receiptDate, at: Date.now() };
   if (!d.sel.length && !d.restaurant && !d.total && !d.notes) { store(DRAFT_KEY, null); return; }
   store(DRAFT_KEY, JSON.stringify(d));
@@ -1955,17 +2120,27 @@ function renderOwed() {
   rows.forEach(function (r) { (by[r.memberId] = by[r.memberId] || { name: r.name, sum: 0, items: [] }); by[r.memberId].sum += r.amount; by[r.memberId].items.push(r); });
   var keys = Object.keys(by).sort(function (a, b) { return by[b].sum - by[a].sum; });
   var unre = S.events.filter(function (e) { return Number(e.fiscalYear) === S.fy && e.status !== 'void' && !e.reimbursed && e.subsidy > 0; });
+  var xun = []; S.events.forEach(function (e) { if (Number(e.fiscalYear) === S.fy && e.status !== 'void') extraPending(e).forEach(function (x) { xun.push({ e: e, x: x }); }); });
   $('owedCard').innerHTML = '<h2>未精算（全体） <span class="r">' + S.fy + '年度</span></h2>' +
     (keys.length ? '<div class="muted">参加者 → 支払人（未回収）</div><ul class="list">' + keys.map(function (k) {
       var o = by[k], rp = o.items.some(function (i) { var e = S.events.filter(function (x) { return x.id === i.eventId; })[0]; var at = e && e.attendees.filter(function (x) { return x.id === i.memberId; })[0]; return at && at.report; });
       return '<li><span class="grow"><b>' + esc(o.name) + '</b>' + (rp ? ' <span class="bd warn">報告あり</span>' : '') + ' <span class="muted">' + o.items.map(function (i) { return md(i.date) + ' ' + esc(i.restaurant); }).join('、') + '</span></span><b>' + yen_(o.sum) + '円</b><button type="button" class="btn sec sm" data-open="' + esc(o.items[0].eventId) + '">開く</button></li>';
     }).join('') + '</ul>' : '<div class="muted">未回収の人はいません。</div>') +
+    (function () {
+      var g = eachGives_(S.events.filter(function (e) { return Number(e.fiscalYear) === S.fy; })); if (!g.length) return '';
+      return '<div class="muted" style="margin-top:10px">立替者 → 参加者（各自払いの助成分・まだ渡していない）</div><ul class="list">' + g.map(function (x) {
+        return '<li><span class="grow"><b>' + esc(x.advancerName) + ' → ' + esc(x.name) + '</b> <span class="muted">' + md(x.date) + ' ' + esc(x.restaurant) + '</span></span><b>' + yen_(x.amount) + '円</b><button type="button" class="btn sec sm" data-open="' + esc(x.eventId) + '">開く</button></li>';
+      }).join('') + '</ul>';
+    })() +
     (unre.length ? '<div class="muted" style="margin-top:10px">🏦 会の口座 → 支払人（立替受取額・未受取）</div>' +
       '<div class="row wrap" style="gap:6px;margin:4px 0">' + (function () { var t = {}; unre.forEach(function (e) { var k = e.reimburseTo || e.payerNames; t[k] = (t[k] || 0) + Number(e.reimburseAmount || e.subsidy); });
         return Object.keys(t).map(function (k) { return '<span class="bd blue" style="font-size:12px">' + esc(k) + (k === '各自' ? '' : 'さん') + ' 計 ' + yen_(t[k]) + '円</span>'; }).join(''); })() + '</div>' +
       '<ul class="list">' + unre.sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(0, 8).map(function (e) {
       return '<li><span class="grow">' + md(e.date) + ' ' + esc(e.restaurant) + ' <span class="muted">→ ' + esc(e.reimburseTo || e.payerNames) + '</span></span><b>' + yen_(e.reimburseAmount || e.subsidy) + '円</b><button type="button" class="btn sec sm" data-reimb="' + esc(e.id) + '">受取済</button></li>';
-    }).join('') + '</ul>' + (unre.length > 8 ? '<div class="muted">ほか ' + (unre.length - 8) + '件（履歴の「立替未」で確認）</div>' : '') : '');
+    }).join('') + '</ul>' + (unre.length > 8 ? '<div class="muted">ほか ' + (unre.length - 8) + '件（履歴の「立替未」で確認）</div>' : '') : '') +
+    (xun.length ? '<div class="muted" style="margin-top:10px">🏦 会の口座 → さらに立替（二次立替・未受取）</div><ul class="list">' + xun.map(function (y) {
+      return '<li><span class="grow">' + md(y.e.date) + ' ' + esc(y.e.restaurant) + ' <span class="muted">→ ' + esc(y.x.name) + '（' + esc(y.x.reason) + '）</span></span><b>' + yen_(y.x.amount) + '円</b><button type="button" class="btn sec sm" data-xdone="' + esc(y.e.id) + '" data-xid="' + esc(y.x.id) + '" data-flag="1">受取済</button></li>';
+    }).join('') + '</ul>' : '');
   var recent = S.events.filter(function (e) { return e.status !== 'void'; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 3);
   $('recentCard').innerHTML = '<h2>最近の食事会 <button type="button" class="link r" data-go="history" style="font-size:15px;padding:0">すべて</button></h2>' + (recent.length ? recent.map(function (e) { return evRow(e, true); }).join('') : '<div class="muted">まだ記録がありません。「食事会を記録」から始めましょう。</div>');
 }
@@ -1976,7 +2151,7 @@ function renderOwed() {
 /* 食事会の絞り込み：「条件で絞る」で縦の一覧から複数選ぶ。同じ見出しの中は「どれか」、見出しどうしは「すべて」に当てはまるもの */
 var HGROUPS = [
   ['区分', [['welcome', '新歓', function (e) { return e.type === 'welcome'; }], ['regular', '定活（定期活動）', function (e) { return e.type === 'regular'; }]]],
-  ['立替（会の口座 → 支払人）', [['unreimb', '立替未完了', function (e) { return needReimb(e) && !e.reimbursed; }], ['reimb', '立替完了', function (e) { return !needReimb(e) || e.reimbursed; }]]],
+  ['立替（会の口座 → 支払人）', [['unreimb', '立替未完了（さらに立替を含む）', function (e) { return !reimbAllDone(e); }], ['reimb', '立替完了', function (e) { return reimbAllDone(e); }], ['extra', 'さらに立替（二次立替）が残っている', function (e) { return extraPending(e).length > 0; }]]],
   ['会計チェック', [['unapproved', '未チェック', function (e) { return e.status !== 'approved'; }], ['approved', 'チェック済み', function (e) { return e.status === 'approved'; }]]],
   ['参加者の支払い', [['unpaid', '未回収がある', function (e) { return e.unpaidCount > 0; }], ['reported', '確認待ち（本人から報告あり）', function (e) { return (e.attendees || []).some(function (a) { return a.report && !a.paid; }); }]]],
   ['読み込んだ記録', [['impun', '読み込み・未チェック', function (e) { return e.importStatus === 'unchecked'; }], ['imp', '読み込んだ記録すべて', function (e) { return !!e.importStatus; }]]],
@@ -1984,6 +2159,10 @@ var HGROUPS = [
   ['取り消した記録', [['void', '取り消した記録だけを表示', null]]]
 ];
 function needReimb(e) { return Number(e.subsidy) > 0; }
+/** さらに立替（二次立替）：まだ会の口座から受け取っていないもの */
+function extraPending(e) { return (e.extraReimb || []).filter(function (x) { return !x.done; }); }
+/** 立替がすべて済んだか（支払人への立替＋さらに立替） */
+function reimbAllDone(e) { return (!needReimb(e) || e.reimbursed) && !extraPending(e).length; }
 function hfKeys() { return Object.keys(S.hf || {}).filter(function (k) { return S.hf[k]; }); }
 function hfLabel(k) { var l = ''; HGROUPS.forEach(function (g) { g[1].forEach(function (x) { if (x[0] === k) l = x[1]; }); }); return l; }
 /** 1つの条件だけにする（検索・ホームから「確認待ち」などへ移るとき）。'all' や空で解除 */
@@ -2040,7 +2219,7 @@ function evRow(e, compact) {
   var sw = !compact && e.status !== 'void' && !open;
   var acts = sw ? '<div class="swacts"><button type="button" data-edit="' + esc(e.id) + '">編集</button>' +
     '<button type="button" class="b2" data-reimb="' + esc(e.id) + '" data-flag="' + (e.reimbursed ? '0' : '1') + '">' + (e.reimbursed ? '立替未完了に' : '立替完了に') + '</button></div>' : '';
-  return '<div class="ev' + (e.status === 'void' ? ' void' : '') + (sw ? ' sw' : '') + '"' + (compact ? '' : ' id="ev-' + esc(e.id) + '"') + '>' + acts +
+  return '<div class="ev' + (e.status === 'void' ? ' void' : '') + (sw ? ' sw' : '') + (open ? ' open' : '') + '"' + (compact ? '' : ' id="ev-' + esc(e.id) + '"') + '>' + acts +
     '<button type="button" class="evh" data-ev="' + esc(e.id) + '" aria-expanded="' + open + '"><span class="d">' + md(e.date) + '<small>(' + wd(e.date) + ')</small></span>' +
     '<span class="n"><b>' + esc(e.restaurant) + '</b><span class="muted">' + e.headcount + '人・' + esc(e.payerNames) + '払い</span>' + evBadges(e) + '</span>' +
     '<span class="y">' + yen_(e.subsidy) + '円<small>領収書 ' + yen_(e.receiptTotal) + '円</small></span></button>' +
@@ -2050,17 +2229,20 @@ function evRow(e, compact) {
 function evStatusLine(e) {
   if (e.status === 'void') return '';
   var ro = S.me.role === 'viewer';
-  var rp = !needReimb(e) ? '<span class="rp na">' + ic('check') + '立替なし</span>'
+  var xp = extraPending(e);
+  var rp = !needReimb(e) && !xp.length ? '<span class="rp na">' + ic('check') + '立替なし</span>'
+    : !needReimb(e) || (e.reimbursed && xp.length) ? '<button type="button" class="rp part" data-ev="' + esc(e.id) + '">' + ic('check') + (needReimb(e) ? '立替完了' : '立替なし') + '<small>さらに立替 未 ' + xp.length + '件</small></button>'   // 一次は済み・二次が残っている＝黄色
     : '<button type="button" class="rp ' + (e.reimbursed ? 'ok' : 'ng') + '" data-rtog="' + esc(e.id) + '"' + (ro ? ' disabled' : '') + ' aria-pressed="' + !!e.reimbursed + '">' +
       (e.reimbursed ? ic('check') + '立替完了' : '<span class="dot"></span>立替未完了' + (ro ? '' : '<small>タップで完了</small>')) + '</button>';
-  var who = needReimb(e) ? '<span class="muted rpw">会 → ' + esc(e.reimburseTo || e.payerNames) + (e.payerNames === '各自' ? '' : 'さん') + ' ' + yen_(e.reimburseAmount || e.subsidy) + '円</span>' : '';
+  var who = (needReimb(e) && !e.reimbursed ? '<span class="muted rpw">会 → ' + esc(e.reimburseTo || e.payerNames) + ((e.reimburseTo || e.payerNames) === '各自' ? '' : 'さん') + ' ' + yen_(e.reimburseAmount || e.subsidy) + '円</span>' : '') +
+    (xp.length ? '<span class="muted rpw">さらに立替：会 → ' + xp.map(function (x) { return esc(x.name) + 'さん ' + yen_(x.amount) + '円'; }).join('、') + '</span>' : (needReimb(e) && e.reimbursed ? '<span class="muted rpw">会 → ' + esc(e.reimburseTo || e.payerNames) + ((e.reimburseTo || e.payerNames) === '各自' ? '' : 'さん') + ' ' + yen_(e.reimburseAmount || e.subsidy) + '円</span>' : ''));
   var imp = e.importStatus === 'unchecked' ? '<span class="bd warn">読み込み・未チェック</span>' : '';
   return '<div class="evst">' + rp + who + imp + (e.status === 'approved' ? '<span class="bd blue" style="margin-left:auto">' + ic('shield') + '会計チェック済</span>' : '') + '</div>';
 }
 /** 進み具合：① 記録 → ② 立替完了 → ③ 会計チェック済み。次にすることを1つだけ大きく出す */
 function evSteps(e) {
   var admin = S.me.role === 'admin', ro = S.me.role === 'viewer';
-  var r = !needReimb(e) || e.reimbursed, c = e.status === 'approved';
+  var r = reimbAllDone(e), c = e.status === 'approved', xp = extraPending(e);
   var st = [['記録', true], ['立替完了', r], ['会計チェック', c]];
   var cur = !r ? 1 : !c ? 2 : 3;
   var html = '<div class="steps">' + st.map(function (x, i) {
@@ -2069,7 +2251,9 @@ function evSteps(e) {
   }).join('<span class="sbar"></span>') + '</div>';
   var next = '';
   if (e.status === 'void') next = '';
-  else if (!r) next = '<div class="nextstep"><div><b>次にすること</b><br>会の口座から ' + esc(e.reimburseTo || e.payerNames) + (e.payerNames === '各自' ? '（各自に助成分）' : 'さん') + 'へ <b>' + yen_(e.reimburseAmount || e.subsidy) + '円</b> を渡したら「立替完了」にします。</div>' +
+  else if (!r && (!needReimb(e) || e.reimbursed)) next = '<div class="nextstep"><div><b>次にすること（さらに立替）</b><br>' + xp.map(function (x) { return '会の口座から ' + esc(x.name) + 'さんへ <b>' + yen_(x.amount) + '円</b>（' + esc(x.reason) + '）'; }).join('<br>') + '<br>を渡したら「受け取り済み」にします。</div>' +
+    (ro ? '' : xp.map(function (x) { return '<button type="button" class="btn full" data-xdone="' + esc(e.id) + '" data-xid="' + esc(x.id) + '" data-flag="1">' + ic('check') + esc(x.name) + 'さん ' + yen_(x.amount) + '円を受け取り済みにする</button>'; }).join('')) + '</div>';
+  else if (!r) next = '<div class="nextstep"><div><b>次にすること</b><br>会の口座から ' + esc(e.reimburseTo || e.payerNames) + ((e.reimburseTo || e.payerNames) === '各自' ? '（各自に助成分）' : 'さん') + 'へ <b>' + yen_(e.reimburseAmount || e.subsidy) + '円</b> を渡したら「立替完了」にします。</div>' +
     (ro ? '' : '<button type="button" class="btn full" data-reimb="' + esc(e.id) + '" data-flag="1">' + ic('check') + '立替完了にする</button>') + '</div>';
   else if (!c) next = '<div class="nextstep"><div><b>次にすること</b><br>' + (admin ? '領収書と記録（金額・参加者）を見比べて確認したら「会計チェック済み」にします（OB・OG会への請求書の前に）。' : '会計担当（管理者）が領収書と見比べて「会計チェック済み」にします。') + '</div>' +
     (admin ? '<button type="button" class="btn full" data-approve="' + esc(e.id) + '" data-flag="1">' + ic('shield') + '会計チェック済みにする</button>' : '') + '</div>';
@@ -2082,43 +2266,129 @@ function evSteps(e) {
 function evDetail(e) {
   var payers = e.payerIds || [];
   // 払う額が全員同じなら金額は見出しに1回だけ出し、名前を横に詰めて並べる（入りきらなければ次の段へ）
-  var others = (e.attendees || []).filter(function (a) { return !(payers.indexOf(a.id) >= 0 || payers[0] === EACH); });
-  var same = others.length > 1 && others.every(function (a) { return a.burden === others[0].burden; });
+  var adv = eachAdv(e);
+  var others = (e.attendees || []).filter(function (a) { return !isPayerOf(e, a.id); });
+  var same = others.length > 1 && others.every(function (a) { return owedAmt(e, a) === owedAmt(e, others[0]); });
   var nPaid = others.filter(function (a) { return a.paid; }).length;
   var chips = (e.attendees || []).map(function (a) {
     var m = member(a.id) || { id: a.id, name: a.name };
-    var isPayer = payers.indexOf(a.id) >= 0 || payers[0] === EACH;
-    if (isPayer) return chip(m, 'view', { on: true, isNew: a.isNew, amt: payers[0] === EACH ? '' : '支払人', fy: e.fiscalYear });
-    return chip(m, e.status === 'void' ? 'view' : 'hpaid', { on: !!a.paid, rep: !!a.report, isNew: a.isNew, amt: (same ? '' : yen_(a.burden) + '円') + (a.paid ? ' ✓' : a.report ? ' 報告' : ''), eid: e.id, fy: e.fiscalYear });
+    if (isPayerOf(e, a.id)) return chip(m, 'view', { on: true, isNew: a.isNew, amt: adv ? '立替者' : payers[0] === EACH ? '' : '支払人', fy: e.fiscalYear });
+    return chip(m, e.status === 'void' ? 'view' : 'hpaid', { on: !!a.paid, rep: !!a.report, isNew: a.isNew, amt: (same ? '' : yen_(owedAmt(e, a)) + '円') + (a.paid ? ' ✓' : a.report ? ' 報告' : ''), eid: e.id, fy: e.fiscalYear });
   }).join('');
-  var payHead = payers[0] === EACH ? '各自払い' : others.length ? '支払い ' + nPaid + '/' + others.length + '人' + (same ? '（1人 ' + yen_(others[0].burden) + '円）' : '') : '';
+  var payHead = adv ? '各自払い・助成分を渡した ' + nPaid + '/' + others.length + '人' + (same ? '（1人 ' + yen_(owedAmt(e, others[0])) + '円）' : '')
+    : payers[0] === EACH ? '各自払い' : others.length ? '支払い ' + nPaid + '/' + others.length + '人' + (same ? '（1人 ' + yen_(others[0].burden) + '円）' : '') : '';
   var nLeft = e.status === 'void' || S.me.role === 'viewer' ? 0 : unpaidOf(e).length;
   var files = (e.receiptFileIds || []).map(function (id, i) { return '<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view">領収書' + (i + 1) + ' ↗</a>'; })
     .concat((e.photoFileIds || []).map(function (id, i) { return '<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view">写真' + (i + 1) + ' ↗</a>'; })).join('　');
   var admin = S.me.role === 'admin';
   var acts = [];
-  if (e.status !== 'void' && S.me.role !== 'viewer') {
-    acts.push('<button type="button" class="btn danger sm" data-void="' + esc(e.id) + '">取り消す</button>');
-  }
+  if (e.status === 'void' && S.me.role !== 'viewer') acts.push('<button type="button" class="btn sec sm" data-unvoid="' + esc(e.id) + '">元に戻す</button>');
   // 「編集」「写真を追加」は詳細のいちばん上に（下までスクロールしなくても押せるように）
-  var top = e.status !== 'void' && S.me.role !== 'viewer' ? '<div class="row" style="gap:8px;margin-bottom:12px"><button type="button" class="btn sm" data-edit="' + esc(e.id) + '">' + ic('doc') + '編集</button><button type="button" class="btn sec sm" data-evphoto="' + esc(e.id) + '">' + ic('photo') + '写真を追加</button></div>' : '';
+  var top = e.status !== 'void' && S.me.role !== 'viewer' ? '<div class="row" style="gap:8px;margin-bottom:12px"><button type="button" class="btn sm" data-edit="' + esc(e.id) + '">' + ic('doc') + '編集</button><button type="button" class="btn sec sm" data-evphoto="' + esc(e.id) + '">' + ic('photo') + '写真を追加</button><button type="button" class="btn danger sm" data-void="' + esc(e.id) + '" style="margin-left:auto">削除</button></div>' : '';
   var impBox = !e.importStatus ? '' : e.importStatus === 'unchecked'
     ? '<div class="notice"><b>スプレッドシートから読み込んだ記録です（未チェック）</b><br>日付・店名・金額・参加者・支払人が合っているか確かめてください。違っていたら「編集」で直します。' +
       (e.importNotes ? '<div style="margin-top:6px;font-size:13px">確かめてほしいこと：<br>' + esc(e.importNotes).replace(/\n/g, '<br>') + '</div>' : '') +
       (S.me.role === 'viewer' ? '' : '<button type="button" class="btn sm" data-impchk="' + esc(e.id) + '" data-flag="1" style="margin-top:8px">' + ic('check') + '確認した</button>') + '</div>'
     : '<div class="muted" style="font-size:12px">読み込んだ記録（確認済み' + (e.importCheckedBy ? '：' + esc(e.importCheckedBy) : '') + '）' + (S.me.role === 'viewer' ? '' : ' <button type="button" class="link" data-impchk="' + esc(e.id) + '" data-flag="0" style="font-size:12px">未チェックに戻す</button>') + '</div>';
   return '<div class="evd">' + top + impBox + (e.status === 'void' ? '' : evSteps(e)) +
-    '<div class="row between" style="margin-top:12px"><b>' + esc(payHead) + '</b>' + (nLeft > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap;flex-shrink:0" data-paidall="' + esc(e.id) + '">' + ic('check') + '全員確認</button>' : '<span class="muted">タップ＝支払いの確認</span>') + '</div>' + (nLeft > 1 ? '<div class="muted" style="font-size:12px">名前をタップすると1人ずつ確認・取り消しできます（緑＝確認済み）。</div>' : '') + '<div class="chips sm" style="margin:6px 0">' + chips + '</div>' +
+    '<div class="row between" style="margin-top:12px"><b>' + esc(payHead) + '</b>' + (nLeft > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap;flex-shrink:0" data-paidall="' + esc(e.id) + '">' + ic('check') + '全員確認</button>' : '<span class="muted">' + (adv ? 'タップ＝助成分を渡した' : 'タップ＝支払いの確認') + '</span>') + '</div>' + (nLeft > 1 ? '<div class="muted" style="font-size:12px">名前をタップすると1人ずつ確認・取り消しできます（緑＝確認済み）。</div>' : '') + '<div class="chips sm" style="margin:6px 0">' + chips + '</div>' +
     '<div class="muted" style="font-size:12px">緑＝確認済み・黄色＝本人から報告あり・点線＝まだ。「新」はこの食事会での新入生。</div>' +
     '<div><b>計算</b>：' + esc(e.formula) + '</div>' +
+    (remainderOf_(e) > 0 ? '<div class="muted" style="font-size:13px"><b>端数（割り切れなかった分）</b>：' + yen_(remainderOf_(e)) + '円（1円未満の切り捨て。だれか1人の分にはせず、' + ((e.payerIds || [])[0] === EACH ? '別にしています' : esc(e.payerNames) + 'さんがまとめて払った額に含まれます') + '）</div>' : '') +
     (e.overridden ? '<div class="neg"><b>例外</b>：原則 ' + yen_(e.calculatedSubsidy) + '円 → ' + yen_(e.subsidy) + '円（' + esc(e.overrideReason) + '）</div>' : '') +
-    '<div><b>立替</b>：🏦 会の口座 → ' + esc(e.reimburseTo || e.payerNames) + (e.payerNames === '各自' ? '（各自に助成分）' : 'さん') + ' <b>' + yen_(e.reimburseAmount || e.subsidy) + '円</b>（' + (e.reimbursed ? '立替完了' + (e.reimbursedAt ? ' ' + esc(e.reimbursedAt.slice(0, 10)) : '') : '立替未完了') + '）</div>' +
+    '<div><b>立替</b>：🏦 会の口座 → ' + esc(e.reimburseTo || e.payerNames) + ((e.reimburseTo || e.payerNames) === '各自' ? '（各自に助成分）' : 'さん') + ' <b>' + yen_(e.reimburseAmount || e.subsidy) + '円</b>（' + (e.reimbursed ? '立替完了' + (e.reimbursedAt ? ' ' + esc(e.reimbursedAt.slice(0, 10)) : '') : '立替未完了') + '）</div>' +
+    extraHtml(e) +
     (e.notes ? '<div><b>備考</b>：' + esc(e.notes) + '</div>' : '') +
     (e.status === 'void' ? '<div class="neg"><b>取消理由</b>：' + esc(e.voidReason) + '</div>' : '') +
     (files ? '<div>' + files + '</div>' : '<div class="muted">領収書・写真なし（編集から追加できます）</div>') +
     '<div class="muted">記録：' + esc(e.createdBy) + ' ' + esc(e.createdAt) + (e.updatedBy && e.version > 1 ? '／更新：' + esc(e.updatedBy) + ' ' + esc(e.updatedAt) : '') + (e.approvedBy ? '／会計チェック：' + esc(e.approvedBy) : '') + '</div>' +
     '<div class="acts">' + acts.join('') + '</div></div>';
 }
+/** さらに立替（二次立替）の欄。なければ小さな「追加」だけ */
+function extraHtml(e) {
+  if (e.status === 'void') return '';
+  var ro = S.me.role === 'viewer', list = e.extraReimb || [];
+  if (!list.length) return ro ? '' : '<div style="margin:2px 0 6px"><button type="button" class="link" data-xadd="' + esc(e.id) + '" style="font-size:13px">＋さらに立替（二次立替）を追加</button></div>';
+  return '<div class="xr"><div><b>さらに立替（二次立替）</b> <span class="muted" style="font-size:12px">会の口座から、さらに受け取る人</span></div>' +
+    list.map(function (x) {
+      return '<div class="xrow"><span class="grow">🏦 会の口座 → ' + esc(x.name) + 'さん <b>' + yen_(x.amount) + '円</b><small>' + esc(x.reason) + (x.done && x.doneAt ? '・受取 ' + esc(String(x.doneAt).slice(0, 10)) : '') + '</small></span>' +
+        '<button type="button" class="rp ' + (x.done ? 'ok' : 'ng') + '" data-xdone="' + esc(e.id) + '" data-xid="' + esc(x.id) + '" data-flag="' + (x.done ? '0' : '1') + '"' + (ro ? ' disabled' : '') + '>' + (x.done ? ic('check') + '受け取り済み' : '<span class="dot"></span>未') + '</button>' +
+        (ro ? '' : '<button type="button" class="link" data-xdel="' + esc(e.id) + '" data-xid="' + esc(x.id) + '" style="font-size:12px">削除</button>') + '</div>';
+    }).join('') + (ro ? '' : '<button type="button" class="link" data-xadd="' + esc(e.id) + '" style="font-size:13px">＋追加</button>') + '</div>';
+}
+function evById(id) { return S.events.filter(function (x) { return x.id === id; })[0]; }
+/** さらに立替を追加するシート */
+function openExtraAdd(eid) {
+  var e = evById(eid); if (!e) return;
+  var me = S.me && S.me.memberId;
+  var opts = sortedMembers(liveMembers()).map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === me ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('');
+  openSheet('<h3>さらに立替（二次立替）を追加</h3><div class="hint">' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '<br>' +
+    '支払人への立替（一次）とは別に、<b>会の口座からさらに受け取る人</b> がいるときに使います。助成金の額（予算）は変わりません。<br>例：<br>・小松さんへの立替 4,238円のうち 238円を榊原さんが出した → 榊原さん 238円<br>・11人なのに10人で計算していて、500円足りなかった → 榊原さん 500円</div>' +
+    '<label class="f">受け取る人</label><select id="xaWho" class="in">' + (me ? '' : '<option value="">選んでください</option>') + opts + '</select>' +
+    '<label class="f">金額（円）</label><input type="text" id="xaAmt" inputmode="numeric" placeholder="例：238" data-nofocus="1">' +
+    '<label class="f">理由</label><input type="text" id="xaWhy" placeholder="例：小松さんへの立替のうち238円を榊原が出した" data-nofocus="1">' +
+    '<div class="acts"><button type="button" class="btn sec" id="xaNo">戻る</button><button type="button" class="btn" id="xaYes">追加</button></div>');
+  $('xaNo').onclick = closeSheet;
+  $('xaYes').onclick = function () {
+    var op = { action: 'add', memberId: $('xaWho').value, amount: toInt_($('xaAmt').value), reason: $('xaWhy').value.trim() };
+    if (!op.memberId) { toast('受け取る人を選んでください', true); return; }
+    if (!(op.amount > 0)) { toast('金額を入れてください', true); return; }
+    if (op.reason.length < 2) { toast('理由を入れてください', true); return; }
+    closeSheet(); busy(true, '保存中…');
+    call('setExtraReimb', eid, op).then(function (ev) { busy(false); upsertEvent(ev); refreshReimb(); toast('さらに立替を追加しました'); })
+      .catch(function (err) { busy(false); toast(err.message, true); });
+  };
+}
+/** さらに立替の受け取り済み・未：すぐ画面を変え、保存は裏で（もう一度押せば戻せる） */
+function extraDone(eid, xid, flag) {
+  var e = evById(eid); if (!e) return;
+  var it = (e.extraReimb || []).filter(function (x) { return x.id === xid; })[0]; if (!it) return;
+  var prev = it.done; it.done = flag; refreshReimb();
+  call('setExtraReimb', eid, { action: 'done', itemId: xid, done: flag }).then(function (ev) { upsertEvent(ev); refreshReimb(); })
+    .catch(function (err) { it.done = prev; refreshReimb(); toast('保存できませんでした：' + err.message, true); });
+}
+function extraDel(eid, xid) {
+  var e = evById(eid); if (!e) return;
+  var it = (e.extraReimb || []).filter(function (x) { return x.id === xid; })[0]; if (!it) return;
+  confirmSheet('さらに立替を削除しますか？', esc(it.name) + 'さん ' + yen_(it.amount) + '円（' + esc(it.reason) + '）', '削除する', true).then(function (ok) {
+    if (!ok) return;
+    call('setExtraReimb', eid, { action: 'remove', itemId: xid }).then(function (ev) { upsertEvent(ev); refreshReimb(); toast('削除しました'); }).catch(function (err) { toast(err.message, true); });
+  });
+}
+/** 記録の削除（重複・誤り）：一覧と予算から消える。「条件で絞る › 取り消した記録」に残り、元に戻せる */
+function openDelete(eid) {
+  var e = evById(eid); if (!e) return;
+  openSheet('<h3>この記録を削除しますか？</h3><div class="hint"><b>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</b>・領収書 ' + yen_(e.receiptTotal) + '円・' + e.headcount + '人<br>' +
+    '一覧と予算から消えます（履歴の「条件で絞る › 取り消した記録」に残り、そこから元に戻せます）。</div>' +
+    '<label class="f">理由</label><div class="chips" id="delWhyChips">' + ['重複して記録した', '間違えて記録した', 'その他'].map(function (t, i) { return '<button type="button" class="sug' + (i === 0 ? ' on' : '') + '" data-delwhy="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
+    '<input type="text" id="delWhy" placeholder="その他の理由" data-nofocus="1" style="display:none;margin-top:8px">' +
+    '<div class="acts"><button type="button" class="btn sec" id="delNo">戻る</button><button type="button" class="btn danger" id="delYes">削除する</button></div>');
+  var why = '重複して記録した';
+  $('delWhyChips').onclick = function (ev) {
+    var b = ev.target.closest('[data-delwhy]'); if (!b) return;
+    document.querySelectorAll('#delWhyChips .sug').forEach(function (x) { x.classList.toggle('on', x === b); });
+    why = b.dataset.delwhy; $('delWhy').style.display = why === 'その他' ? '' : 'none'; if (why === 'その他') $('delWhy').focus();
+  };
+  $('delNo').onclick = closeSheet;
+  $('delYes').onclick = function () {
+    var reason = why === 'その他' ? $('delWhy').value.trim() : why;
+    if (reason.length < 3) { toast('理由を3文字以上で入れてください', true); return; }
+    closeSheet();
+    call('voidEvent', eid, reason).then(function (r) {
+      if (S.histOpen === eid) S.histOpen = '';
+      upsertEvent(r.event); renderHistory(); renderBudget(); if (S.view === 'home') { renderPayCards(); renderOwed(); }
+      undoToast('削除しました', function () { return call('restoreEvent', eid).then(function (r2) { upsertEvent(r2.event); renderHistory(); renderBudget(); }); });
+    }).catch(function (err) { toast(err.message, true); });
+  };
+}
+/** 開いた食事会の見出し（日付・店名）が画面の上に隠れないよう、見出しが見える位置まで動かす */
+function scrollToEv(id, force) {
+  var el = $('ev-' + id); if (!el) return;
+  var h = ($('hdr') || {}).offsetHeight || 0, top = el.getBoundingClientRect().top;
+  if (force || top < h + 4 || top > window.innerHeight - 140) window.scrollTo(0, Math.max(0, window.scrollY + top - h - 8));
+}
+function setHdrH() { var h = ($('hdr') || {}).offsetHeight || 0; document.documentElement.style.setProperty('--hdrH', h + 'px'); }
+window.addEventListener('resize', setHdrH);
 /* 履歴の行を左にスワイプ → 「編集」「受取済」ボタン（Gmailなどと同じ操作。ボタンは詳細画面にもある） */
 var SW = { row: null, x0: 0, y0: 0, dx: 0, mode: '', base: 0, justSwiped: 0 };
 function closeSwipes(except) {
@@ -2297,11 +2567,11 @@ function setPaid(eid, mids, next, opt) {
   }).catch(function (err) { settle(true); refreshPayViews(); toast('保存できませんでした：' + err.message, true); });
 }
 /** まだ確認していない参加者（支払人以外）を全員まとめて確認済みに */
-function unpaidOf(e) { return (e.attendees || []).filter(function (a) { return !a.paid && !isPayerOf(e, a.id) && Number(a.burden || 0) > 0; }); }
+function unpaidOf(e) { return (e.attendees || []).filter(function (a) { return !a.paid && !isPayerOf(e, a.id) && owedAmt(e, a) > 0; }); }
 function paidAll(eid) {
   var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
   var rows = unpaidOf(e); if (!rows.length) return;
-  setPaid(eid, rows.map(function (a) { return a.id; }), true, { undo: rows.length + '人の支払いを確認しました' });
+  setPaid(eid, rows.map(function (a) { return a.id; }), true, { undo: rows.length + (eachAdv(e) ? '人に助成分を渡したことを確認しました' : '人の支払いを確認しました') });
 }
 function refreshPayViews() { if (S.view === 'history') renderHistory(); if (S.view === 'home') { renderPayCards(); renderOwed(); } }
 /** 立替の完了・未完了を切り替える：画面をすぐ変え、保存は裏で（失敗したら元に戻して知らせる） */
@@ -2603,7 +2873,10 @@ function ixPrompt(withSheet) {
     '- 助成額：元の表に書かれている助成金の額。書かれていなければ空欄（自分で計算しない）。\n' +
     '- 立替：会の口座から支払人へのお金の受け渡しが済んでいれば「済」、まだなら「未」、分からなければ空欄。\n' +
     '- 備考：元の表のメモ。名前・日付・金額などを推測したときは、必ず「推測：〜」と書く。\n' +
-    '- 分からない値を作らない。同じ人かどうか自信がないときは、名簿の表記にそろえずに元の表記のまま書く。\n\n' +
+    '- 分からない値を作らない。同じ人かどうか自信がないときは、名簿の表記にそろえずに元の表記のまま書く。\n' +
+    '- 元の表に「4月」のような月だけの行があり、その下の日付が「9」のように日だけのときは、その月の日付として読む。「計」「総計」の行は出力しない。\n' +
+    '- 元の表で、参加者の名前に（）が付いているのは既存生（上級生）、付いていないのは新入生、という書き方のことがある。その場合、新歓の回では（）のない人を新入生の列に入れる。（）は外して名前だけを書く。\n' +
+    '- 行が多くて途中で切れそうなら、20行ずつに分けて出力する（2つ目以降も見出しの行から）。行を飛ばしたり、まとめたりしない。\n\n' +
     '# 名簿（アプリに登録されている表示名。カッコ内はフルネーム）\n' + (roster || '（まだ名簿がありません）') + '\n\n' +
     (stores ? '# 店名リスト（参考）\n' + stores + '\n\n' : '') +
     '# 元の表' + (withSheet && IX.values ? '（「' + IX.title + '」の「' + IX.sheet + '」シート。タブ区切り）\n' + ixTsv(IX.values) : '\n（ここに元の表を貼るか、スプレッドシートのファイルを添付してください）') + '\n';
@@ -2619,10 +2892,14 @@ function ixRead(input) {
   call('readRosterSource', Object.assign({ wide: true }, input)).then(function (r) {
     busy(false);
     Object.assign(IX, { src: input, title: r.title, sheets: r.sheets, sheet: r.sheet, values: r.values, truncated: r.truncated });
+    // 時事英語研究会の会計表の形なら、AIを使わずにアプリが直接読む（元の表の「計」と照らし合わせる）
+    var L = ledgerToImportText_(r.values, r.title, Number(String(S.today || '').slice(0, 4)));
+    IX.ledger = L.found ? L : null;
     // すでにアプリの形式（見出しが「日付・店名・合計…」）なら、AIなしでそのまま確認できる
     var p = parseImportText_(ixTsv(r.values));
-    IX.direct = p.headerFound && p.rows.length ? ixTsv(r.values) : '';
+    IX.direct = !IX.ledger && p.headerFound && p.rows.length ? ixTsv(r.values) : '';
     IX.rows = null; IX.copied = false;
+    if (IX.ledger) { IX.text = L.text; renderImportCard(); ixCheck(); return; }
     renderImportCard();
     ixScrollTo('ixStep2');
   }).catch(function (err) { busy(false); toast(err.message, true); });
@@ -2676,15 +2953,27 @@ function ixPreviewHtml() {
   };
   var fys = {}; rows.forEach(function (r) { if (r.on && r.date) { var fy = fyOfDate(r.date); if (fy) fys[fy] = 1; } });
   var warnFy = Object.keys(fys).map(function (fy) { var rec = fyRec(Number(fy)); return rec && Number(rec.openingUsed) > 0 ? fy + '年度は「アプリ導入前の使用額」が ' + yen_(rec.openingUsed) + '円 登録されています。読み込んだ記録と二重に数えないよう、読み込んだあと 設定 › 会計年度・予算 で直してください。' : ''; }).filter(String);
-  var nOn = rows.filter(function (r) { return r.on && !ixRowProblems(r).length; }).length;
+  var onRows = rows.filter(function (r) { return r.on && !ixRowProblems(r).length; }), nOn = onRows.length;
+  var onSum = onRows.reduce(function (a, r) { return a + (r.total || 0); }, 0);
+  var onDates = onRows.map(function (r) { return r.date; }).filter(String).sort();
+  var ymd = function (d) { return d.slice(0, 4) + '/' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)); };
+  var L = IX.ledger, bad = L ? L.months.filter(function (m) { return m.sheetSum !== null && m.sheetSum !== m.sum; }).length + (L.grand.sheetSum !== null && L.grand.sheetSum !== L.grand.sum ? 1 : 0) : 0;
+  var mark = function (a, b) { return b === null ? '<span class="muted">—</span>' : a === b ? '<span class="bd green">一致</span>' : '<span class="bd warn">違う</span>'; };
+  var ledgerHtml = !L ? '' : '<div class="sechead" style="margin:12px 0 6px">元の表との照らし合わせ</div>' +
+    '<div class="hint" style="margin-top:0">月ごとに、アプリが読んだ金額の合計と、元の表の「計」を並べています（読み込まない行も数えています）。</div>' +
+    '<table class="ixsum"><tr><td class="muted">月</td><td class="n muted">読んだ行</td><td class="n muted">読んだ合計</td><td class="n muted">表の「計」</td><td></td></tr>' +
+    L.months.map(function (m) { return '<tr><td>' + esc(m.label) + '</td><td class="n">' + m.count + '件</td><td class="n">' + yen_(m.sum) + '円</td><td class="n">' + (m.sheetSum === null ? '—' : yen_(m.sheetSum) + '円') + '</td><td class="n">' + mark(m.sum, m.sheetSum) + '</td></tr>'; }).join('') +
+    '<tr><td><b>総計</b></td><td class="n"><b>' + L.count + '件</b></td><td class="n"><b>' + yen_(L.grand.sum) + '円</b></td><td class="n">' + (L.grand.sheetSum === null ? '—' : yen_(L.grand.sheetSum) + '円') + '</td><td class="n">' + mark(L.grand.sum, L.grand.sheetSum) + '</td></tr></table>' +
+    (bad ? '<div class="notice">金額が合わないところがあります。行の読み落としか、元の表の「計」の式のずれです。その月の行を元の表と見比べてください（アプリは元の表を書き換えません）。</div>' : '');
   return '<div id="ixPreview"><div class="sechead" style="margin-top:18px">④ 確かめて読み込む</div>' +
     '<div class="hint">' + rows.length + '行を読みました。' + (rows.some(function (r) { return r.errors.length; }) ? 'エラーの行は読み込みません。' : '') + '</div>' +
     (todo.length ? '<div class="sechead" style="margin:12px 0 6px">名簿と確かめる名前（' + todo.length + '人）</div><div class="hint" style="margin-top:0">黄色＝推測、赤＝名簿にない名前です。同じ人かどうか、必ず確かめてください。</div>' +
       todo.map(function (x) { return '<div class="grow2"><span><span class="bd ' + (x.how === 'guess' ? 'warn' : 'red') + '">' + (x.how === 'guess' ? '推測' : '名簿にない') + '</span> ' + esc(x.raw) + '</span>' + opt(x) + '</div>'; }).join('') : '') +
     (exact.length ? '<div class="hint">名簿とそのまま一致：' + exact.map(function (x) { return esc(x.raw); }).join('、') + '</div>' : '') +
     '<label class="switch" style="margin-top:6px;font-size:14px"><input type="checkbox" id="ixPaid"' + (IX.allPaid ? ' checked' : '') + '> 参加者の支払いはすべて確認済みにする（過去の記録のため。外すとホームの「受け取る分」に出ます）</label>' +
-    warnFy.map(function (w) { return '<div class="notice">' + esc(w) + '</div>'; }).join('') +
+    warnFy.map(function (w) { return '<div class="notice">' + esc(w) + '</div>'; }).join('') + ledgerHtml +
     '<div class="sechead" style="margin:12px 0 6px">読み込む食事会（' + nOn + '件）</div>' +
+    (nOn ? '<div class="hint" style="margin-top:0">合計 ' + yen_(onSum) + '円' + (onDates.length ? '・' + ymd(onDates[0]) + '〜' + ymd(onDates[onDates.length - 1]) : '') + '。年がずれていないか見てください。</div>' : '') +
     rows.map(function (r, i) {
       var pr = ixRowProblems(r), guess = r.attendees.some(function (n) { var x = ixName(n); return x && x.how !== 'exact'; });
       var nNew = r.news.length;
@@ -2708,10 +2997,13 @@ function renderImportCard() {
     '<div class="row"><input type="text" id="ixUrl" class="grow" placeholder="スプレッドシートのURLを貼る" autocomplete="off" value="' + esc(IX.src && IX.src.url || '') + '"><button type="button" class="btn sm" data-ix="read">読む</button></div>' +
     '<label class="pick" style="margin-top:10px">' + ic('doc') + 'ファイルを選ぶ（Excel・CSV）<input type="file" id="ixFile" accept=".xlsx,.xls,.csv,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label>' +
     (IX.values ? '<div class="notice info">「' + esc(IX.title) + '」' + (IX.sheets.length > 1 ? '<select id="ixSheet" class="in" style="margin-top:6px">' + IX.sheets.map(function (n) { return '<option' + (n === IX.sheet ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : 'の「' + esc(IX.sheet) + '」') +
-      '<br>' + IX.values.length + '行を読みました' + (IX.truncated ? '（500行まで）' : '') + '。<b>まだ食事会の記録にはなっていません。</b>' +
+      '<br>' + IX.values.length + '行を読みました' + (IX.truncated ? '（500行まで）' : '') + '。' +
+      (IX.ledger ? '会計表の形なので、<b>AIを使わずにアプリが直接読みました</b>（食事会 ' + IX.ledger.count + '件）。下の④で、元の表と照らし合わせて確かめてください。' : '') +
+      '<b>まだ食事会の記録にはなっていません。</b>' +
       (IX.rows ? '' : '次は' + (IX.direct ? '下の「AIなしでそのまま確かめる」か、' : '') + '②の「AIに渡す文章をコピー」を押してください。') + '</div>' +
       (IX.direct ? '<div class="notice">このシートはすでにアプリの形式（日付・店名・合計…）です。<button type="button" class="btn sm" data-ix="direct" style="margin-top:6px">AIなしでそのまま確かめる</button></div>' : '') : '') +
     '<div class="ixstep' + (next === 'copy' ? ' on' : '') + '" id="ixStep2"><div class="sechead" style="margin:14px 0 6px">② AIに整えてもらう' + (next === 'copy' ? here : '') + '</div>' +
+    (IX.ledger ? '<div class="hint" style="margin-top:0">上の表はAIなしで読めたので、②・③は使わなくてかまいません（③には、アプリが読んだ結果が入っています）。</div>' : '') +
     '<div class="hint" style="margin-top:0">「AIに渡す文章をコピー」で、整え方の説明・名簿の名前・①の表をまとめてコピーします。ChatGPT・Claude・Gemini などに貼ると、アプリの形式の表が返ってきます。<br>' +
     '<b>※名前と金額がそのAIサービスに送られます。</b>サークルの情報を入れてよいサービスか確かめてから使ってください。</div>' +
     '<div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-ix="copy">' + ic('doc') + 'AIに渡す文章をコピー' + (IX.values ? '' : '（表なし）') + '</button><button type="button" class="btn sm sec" data-ix="fmt">形式の説明だけコピー</button></div>' +
@@ -2863,7 +3155,7 @@ function renderSettings() {
     photo: S.photos && S.photos.ready ? phCats(false).length + 'カテゴリ' : '未設定', rules: '' };
   var html = '<div class="lt"><h1>設定</h1></div>' +
     '<div class="glist"><button type="button" class="grow-row" data-setpage="account" style="min-height:76px"><span class="avatar">' + esc((mm ? mm.name : S.me.email).slice(0, 1).toUpperCase()) + '</span>' +
-    '<span class="tx"><span class="l"><b style="font-weight:600">' + esc(mm ? mm.name : '自分の名前を選ぶ') + '</b><small>' + esc(S.me.email) + '・' + ROLE_LABEL[S.me.role] + '</small></span><span class="chev">' + ic('chev') + '</span></span></button></div>';
+    '<span class="tx"><span class="l"><b style="font-weight:600">' + esc(mm ? mm.name : '自分の名前を選ぶ') + '</b><small>' + esc(S.me.email) + '・' + esc(myRoleText()) + '</small></span><span class="chev">' + ic('chev') + '</span></span></button></div>';
   var secs = [];
   SET_PAGES.forEach(function (p) { if (p[1] && setPageOk(p) && secs.indexOf(p[1]) < 0) secs.push(p[1]); });
   secs.forEach(function (sec) {
@@ -2899,7 +3191,7 @@ function renderSetPage() {
 function openSetPage(key) { S.setPage = key; if (S.view !== 'settings') go('settings'); else { renderSettings(); window.scrollTo(0, 0); } }
 function renderAccount() {
   var admin = S.me.role === 'admin', mm = myMember();
-  $('meBox').innerHTML = esc(S.me.email) + '（' + ROLE_LABEL[S.me.role] + '）';
+  $('meBox').innerHTML = esc(S.me.email) + '（' + esc(myRoleText()) + '）';
   var app = S.appUrl || location.href;
   $('acctBox').innerHTML = API ? '<button type="button" class="btn sm sec" id="swAcct">別のアカウントでログイン</button><button type="button" class="btn sm gray" id="logoutBtn">ログアウト</button>'
     : '<a class="btn sm sec" target="_top" href="https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(app) + '">別のアカウントに切り替え</a>' +
@@ -3225,12 +3517,21 @@ function openStore(name) {
       .catch(function (err) { busy(false); toast(err.message, true); });
   };
 }
-var ROLE_HELP = { admin: '会計責任者：すべての操作・年度設定・提出書類・メンバー管理', pr: '広報：記録・写真の追加に加えて、写真のカテゴリ整理・写真の削除', user: '利用者：食事会の記録・名簿・写真の追加など', viewer: '閲覧のみ：見るだけ（記録・変更はできない）' };
+var ROLE_HELP = { admin: '会計責任者：すべての操作・年度設定・提出書類・メンバー管理', pr: '広報：記録・写真の追加に加えて、写真のカテゴリ整理・写真の削除', user: '利用者：食事会の記録・編集・削除、名簿・写真の追加など', viewer: '閲覧のみ：見るだけ（記録・削除はできない）。必要なときだけ「一時的に記録できるようにする」で期限付きの権限を渡せます' };
+/** 'yyyy-MM-dd' に n 日足す */
+function ymdAdd(d, n) { var t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+/** 端末の今の時刻（yyyy-MM-dd HH:mm:ss） */
+function nowStr() { var t = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) + ' ' + p(t.getHours()) + ':' + p(t.getMinutes()) + ':' + p(t.getSeconds()); }
+/** 「11/30（月）18:00」 */
+function untilLabel(s) { s = String(s || ''); return md(s.slice(0, 10)) + '（' + wd(s.slice(0, 10)) + '）' + s.slice(11, 16); }
+function tempActive(u) { return u.role === 'viewer' && u.editUntil && nowStr() < String(u.editUntil); }
+/** 自分の権限の表示（一時的な権限なら期限も） */
+function myRoleText() { return ROLE_LABEL[S.me.role] + (S.me.tempUntil ? '（一時的・' + untilLabel(S.me.tempUntil) + 'まで）' : ''); }
 var USTATUS = { active: ['利用中', 'green'], invited: ['招待中', 'blue'], expired: ['招待期限切れ', 'warn'], suspended: ['停止中', 'gray'] };
 function roleOptions(cur) { return ['user', 'pr', 'viewer', 'admin'].map(function (r) { return '<option value="' + r + '"' + ((cur || 'user') === r ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>'; }).join(''); }
 function renderUsersCard() {
   if (!$('usersCard')) return; // 設定のその項目を開いているときだけ描く
-  if (S.me.role !== 'admin') { $('usersCard').innerHTML = '<h2>メンバー管理</h2><div class="hint">承認・招待・権限の変更は管理者（会計責任者）が行います。あなたの権限：' + esc(ROLE_LABEL[S.me.role]) + '</div>'; return; }
+  if (S.me.role !== 'admin') { $('usersCard').innerHTML = '<h2>メンバー管理</h2><div class="hint">承認・招待・権限の変更は管理者（会計責任者）が行います。あなたの権限：' + esc(myRoleText()) + '</div>'; return; }
   var reqs = (S.requests || []), pend = reqs.filter(function (r) { return r.status === 'pending'; }), closed = reqs.filter(function (r) { return r.status !== 'pending'; });
   var html = '<h2>メンバー管理 <span class="r">' + S.users.filter(function (u) { return u.active; }).length + '人</span></h2>' +
     '<button type="button" class="btn full" id="uInvite">' + ic('plus') + 'ユーザーを招待</button>' +
@@ -3245,7 +3546,8 @@ function renderUsersCard() {
   html += '<div class="sechead" style="margin-top:14px">メンバー</div><ul class="list">' + S.users.slice().sort(function (a, b) { return (a.active === b.active ? 0 : a.active ? -1 : 1) || String(a.email).localeCompare(String(b.email)); }).map(function (u) {
     var pf = profileOf(u.email), pm = pf && pf.memberId ? member(pf.memberId) : null, st = USTATUS[u.status] || USTATUS.active;
     return '<li><span class="grow' + (u.active ? '' : ' muted') + '"><b style="font-weight:600">' + esc(u.name || (pm ? pm.name : '') || u.email.split('@')[0]) + '</b> <span class="bd ' + st[1] + '">' + st[0] + '</span><br><span class="muted">' + esc(u.email) + '<br>' + esc(ROLE_LABEL[u.role] || '利用者') + '・名簿：' + esc(pm ? pm.name : '未設定') +
-      (u.status === 'invited' ? '・' + esc(u.expiresAt) + 'まで有効' : '') + (u.addedAt ? '・登録 ' + esc(String(u.addedAt).slice(0, 10)) : '') + '</span></span>' +
+      (u.status === 'invited' ? '・' + esc(u.expiresAt) + 'まで有効' : '') + (u.addedAt ? '・登録 ' + esc(String(u.addedAt).slice(0, 10)) : '') + '</span>' +
+      (tempActive(u) ? '<br><span class="bd warn">一時的に記録できる：' + esc(untilLabel(u.editUntil)) + 'まで</span>' : '') + '</span>' +
       '<button type="button" class="btn sec sm" data-user="' + esc(u.email) + '">変更</button></li>';
   }).join('') + '</ul>';
   if (closed.length) html += '<details style="margin-top:8px"><summary>拒否・停止の記録 ' + closed.length + '件</summary><ul class="list">' + closed.map(function (r) {
@@ -3313,10 +3615,30 @@ function openUser(email) {
     '<label class="f">権限</label><select id="euRole" class="in">' + roleOptions(u.role) + '</select><div class="hint" id="euHelp">' + esc(ROLE_HELP[u.role] || ROLE_HELP.user) + '</div>' +
     '<label class="f">名簿の人（支払いの報告に使う）</label><div class="row"><span class="grow">' + esc(pm ? pm.name : '未設定') + '</span><button type="button" class="btn sm sec" id="euLink">選ぶ</button></div>' +
     '<label class="f">名前・役職</label><input type="text" id="euName" value="' + esc(u.name || '') + '" data-nofocus="1">' +
+    (u.role === 'viewer' ? '<div class="xr" style="background:var(--soft);margin-top:12px"><b>一時的に記録・削除できるようにする</b>' +
+      (tempActive(u) ? '<div class="row between" style="margin:6px 0"><span class="bd warn">' + esc(untilLabel(u.editUntil)) + ' まで記録できます</span><button type="button" class="link" id="euTempOff">取り消す</button></div>' : '<div class="hint" style="margin:4px 0">期限が来たら、自動で「閲覧のみ」に戻ります。</div>') +
+      '<div class="chips" style="margin-top:6px">' + [['1', '1時間'], ['3', '3時間'], ['6', '6時間'], ['today', '今日中'], ['tomorrow', '明日まで'], ['week', '1週間']].map(function (x) { return '<button type="button" class="sug" data-tmp="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="row" style="margin-top:8px;gap:8px"><input type="datetime-local" id="euTempAt" class="grow" data-nofocus="1"><button type="button" class="btn sm sec" id="euTempSet">この日時まで</button></div></div>' : '') +
     '<label class="switch"><input type="checkbox" id="euActive"' + (u.active ? ' checked' : '') + '> 利用できる（外すとアクセス停止・共有解除。開いている画面からもすぐ使えなくなります）</label>' +
     (invited ? '<div class="row wrap" style="gap:8px;margin-top:6px"><button type="button" class="btn sm sec" id="euInvText">招待メッセージ</button><button type="button" class="btn sm sec" id="euReinvite">期限を延長</button><button type="button" class="btn sm danger" id="euRevoke">招待を取り消す</button></div>' : '') +
     '<div class="acts"><button type="button" class="btn sec" id="euNo">閉じる</button><button type="button" class="btn" id="euYes">保存</button></div>');
   $('euRole').onchange = function () { $('euHelp').textContent = ROLE_HELP[this.value]; };
+  var tempSet = function (spec) {
+    busy(true, '保存中…');
+    call('setTempEdit', email, spec).then(function (r) {
+      busy(false); closeSheet(); S.users = r.users; renderUsersCard();
+      var nu = S.users.filter(function (x) { return x.email === email; })[0];
+      toast(spec ? email + ' は ' + untilLabel(nu && nu.editUntil) + ' まで記録・削除できます' : email + ' の一時的な権限を取り消しました');
+    }).catch(function (err) { busy(false); toast(err.message, true); });
+  };
+  document.querySelectorAll('[data-tmp]').forEach(function (b) {
+    b.onclick = function () {
+      var k = b.dataset.tmp;
+      tempSet(/^[0-9]+$/.test(k) ? { hours: Number(k) } : { until: (k === 'today' ? S.today : k === 'tomorrow' ? ymdAdd(S.today, 1) : ymdAdd(S.today, 7)) + ' 23:59' });
+    };
+  });
+  if ($('euTempSet')) $('euTempSet').onclick = function () { var v = $('euTempAt').value; if (!v) { toast('日時を選んでください', true); return; } tempSet({ until: v.replace('T', ' ').slice(0, 16) }); };
+  if ($('euTempOff')) $('euTempOff').onclick = function () { tempSet(null); };
   $('euNo').onclick = closeSheet;
   $('euLink').onclick = function () { pickMember('「' + email + '」は名簿のどの人？', pf ? pf.memberId : '', function (mid) { saveProfileUI({ email: email, memberId: mid }); }); };
   $('euYes').onclick = function () { saveUserUI({ email: email, role: $('euRole').value, name: $('euName').value, active: $('euActive').checked }); };
@@ -3760,13 +4082,18 @@ var PAY_LABEL = { cash: '現金', paypay: 'PayPay', other: 'その他' };
 function profileOf(email) { email = String(email || '').toLowerCase(); return (S.profiles || []).filter(function (p) { return p.email === email; })[0] || null; }
 function profileOfMember(mid) { return (S.profiles || []).filter(function (p) { return p.memberId === mid; })[0] || null; }
 function liveEvents() { return S.events.filter(function (e) { return e.status !== 'void'; }); }
-function isPayerOf(e, id) { var p = e.payerIds || []; return p[0] === EACH || p.indexOf(id) >= 0; }
+/** 確認しなくてよい人：支払人。各自払いは立替者（立替者がいない以前の記録は全員） */
+function isPayerOf(e, id) { var p = e.payerIds || []; return p[0] === EACH ? (!e.advancerId || id === e.advancerId) : p.indexOf(id) >= 0; }
+/** 各自払いで助成金の立替者がいる記録（立替者 → 参加者に助成分を渡す） */
+function eachAdv(e) { return (e.payerIds || [])[0] === EACH && !!e.advancerId; }
+/** 確認する額：ふつうは参加者が支払人に払う額、各自払いは立替者が渡す助成分 */
+function owedAmt(e, a) { return Number((eachAdv(e) ? a.subsidyShare : a.burden) || 0); }
 /** 自分が払う分（未確認） */
 function myDues() {
   var me = S.me && S.me.memberId; if (!me) return [];
   var out = [];
   liveEvents().forEach(function (e) {
-    if (isPayerOf(e, me)) return;
+    if (isPayerOf(e, me) || (e.payerIds || [])[0] === EACH) return;   // 各自払いは自分で払い済み（助成分は受け取る側）
     (e.attendees || []).forEach(function (a) { if (a.id === me && !a.paid && Number(a.burden || 0) > 0) out.push({ e: e, a: a }); });
   });
   return out.sort(function (x, y) { return x.e.date < y.e.date ? -1 : 1; });
@@ -3776,8 +4103,8 @@ function myCollects() {
   var me = S.me && S.me.memberId; if (!me) return [];
   var out = [];
   liveEvents().forEach(function (e) {
-    if ((e.payerIds || [])[0] === EACH || (e.payerIds || []).indexOf(me) < 0) return;
-    var rows = (e.attendees || []).filter(function (a) { return !a.paid && !isPayerOf(e, a.id) && Number(a.burden || 0) > 0; });
+    if (eachAdv(e) ? e.advancerId !== me : ((e.payerIds || [])[0] === EACH || (e.payerIds || []).indexOf(me) < 0)) return;
+    var rows = (e.attendees || []).filter(function (a) { return !a.paid && !isPayerOf(e, a.id) && owedAmt(e, a) > 0; });
     if (rows.length) out.push({ e: e, rows: rows });
   });
   return out.sort(function (x, y) { return x.e.date < y.e.date ? -1 : 1; });
@@ -3809,16 +4136,24 @@ function renderPayCards() {
           '<div class="due" style="padding-top:0;border-bottom-width:' + (d === dues[dues.length - 1] ? '0' : '.5px') + '"><span class="l"></span><span class="acts">' + right + '</span></div>';
       }).join('') + '</div>';
   }
+  var gives = cols.filter(function (c) { return eachAdv(c.e); });
+  cols = cols.filter(function (c) { return !eachAdv(c.e); });
+  var colRows = function (list) {
+    return list.map(function (c) {
+        var e = c.e;
+        return '<div class="row between" style="margin:10px 0 4px;gap:8px;flex-wrap:wrap"><span><b>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</b> <span class="muted">' + c.rows.length + '人・' + yen_(c.rows.reduce(function (s, a) { return s + owedAmt(e, a); }, 0)) + '円</span></span>' +
+          '<span class="row" style="gap:6px">' + (c.rows.length > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap" data-paidall="' + esc(e.id) + '">全員確認</button>' : '') + '<button type="button" class="btn gray sm" data-open="' + esc(e.id) + '">' + ic('doc') + '編集</button></span></div><div class="chips">' +
+          c.rows.map(function (a) { var m = member(a.id) || { id: a.id, name: a.name }; return chip(m, 'hpaid', { on: false, rep: !!a.report, amt: yen_(owedAmt(e, a)) + '円' + (a.report ? ' ' + (PAY_LABEL[a.report.method] || '') : ''), eid: e.id }); }).join('') + '</div>';
+      }).join('');
+  };
   if (cols.length) {
     var nrep = 0; cols.forEach(function (c) { c.rows.forEach(function (a) { if (a.report) nrep++; }); });
     html += '<div class="sechead">自分が受け取る分 <span class="r">' + (nrep ? '<span class="bd warn">確認待ち ' + nrep + '</span>' : '') + '</span></div><div class="card" style="margin-top:0">' +
-      '<div class="hint" style="margin-top:0">名前をタップして確認（黄色＝本人から支払いの報告あり）。間違えて押したときは「編集」から戻せます。</div>' +
-      cols.map(function (c) {
-        var e = c.e;
-        return '<div class="row between" style="margin:10px 0 4px;gap:8px;flex-wrap:wrap"><span><b>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</b> <span class="muted">' + c.rows.length + '人・' + yen_(c.rows.reduce(function (s, a) { return s + Number(a.burden); }, 0)) + '円</span></span>' +
-          '<span class="row" style="gap:6px">' + (c.rows.length > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap" data-paidall="' + esc(e.id) + '">全員確認</button>' : '') + '<button type="button" class="btn gray sm" data-open="' + esc(e.id) + '">' + ic('doc') + '編集</button></span></div><div class="chips">' +
-          c.rows.map(function (a) { var m = member(a.id) || { id: a.id, name: a.name }; return chip(m, 'hpaid', { on: false, rep: !!a.report, amt: yen_(a.burden) + '円' + (a.report ? ' ' + (PAY_LABEL[a.report.method] || '') : ''), eid: e.id }); }).join('') + '</div>';
-      }).join('') + '</div>';
+      '<div class="hint" style="margin-top:0">名前をタップして確認（黄色＝本人から支払いの報告あり）。間違えて押したときは「編集」から戻せます。</div>' + colRows(cols) + '</div>';
+  }
+  if (gives.length) {
+    html += '<div class="sechead">自分が渡す分（各自払いの助成分）</div><div class="card" style="margin-top:0">' +
+      '<div class="hint" style="margin-top:0">助成金の立替者として、その場で助成分を渡した人をタップ（緑＝渡した）。全員分の助成金は、あとで会の口座から受け取ります（立替完了）。</div>' + colRows(gives) + '</div>';
   }
   var nImp = S.me.role === 'viewer' ? 0 : liveEvents().filter(function (e) { return e.importStatus === 'unchecked'; }).length;
   if (nImp) html += '<div class="notice" style="display:flex;align-items:center;gap:8px"><span class="grow">読み込んだ記録が ' + nImp + '件 未チェックです</span><button type="button" class="btn sm" data-impgo="1">見る</button></div>';
@@ -4032,7 +4367,7 @@ function go(v) {
   // まだ何も入れていない記録は、開くたびに日付を「直前の活動日」に合わせる（日付を自分で変えたときはそのまま）
   if (v === 'entry' && E && !E.dateSet && !entryInProgress()) E.date = lastActivityDate(S.today, activityDay());
   if (v === 'entry') renderEntry();
-  if (v === 'history') { renderExpenses(); renderHistory(); if (S.histOpen) { var el = $('ev-' + S.histOpen); if (el) el.scrollIntoView({ block: 'center' }); } }
+  if (v === 'history') { renderExpenses(); renderHistory(); if (S.histOpen) { setHdrH(); scrollToEv(S.histOpen, true); } }
   if (v === 'members') renderMembers(); else $('memBar').classList.remove('on');
   if (v === 'photos') renderPhotos(); else renderPhotoBar();
   document.body.classList.toggle('wide', v === 'photos');
@@ -4084,7 +4419,7 @@ document.addEventListener('click', function (e) {
     if (Date.now() - SW.justSwiped < 400) return;              // スワイプ直後のタップは無視
     var rowEl = t.parentNode;
     if (rowEl && rowEl.classList.contains('swiped')) { closeSwipes(null); return; }
-    S.histOpen = S.histOpen === d.ev ? '' : d.ev; if (S.view === 'history') renderHistory(); else { go('history'); } return;
+    S.histOpen = S.histOpen === d.ev ? '' : d.ev; if (S.view === 'history') { renderHistory(); setHdrH(); if (S.histOpen) scrollToEv(S.histOpen); } else { go('history'); } return;
   }
   if (d.open) { S.histOpen = d.open; setHF('all'); go('history'); return; }
   if (d.edit) { editEvent(d.edit); return; }
@@ -4094,13 +4429,11 @@ document.addEventListener('click', function (e) {
   if (d.ix) { ixAction(d.ix); return; }
   if (d.impchk) { setImportCheckedUI(d.impchk, d.flag === '1'); return; }
   if (d.impgo) { setHF('impun'); go('history'); return; }
-  if (d.void) {
-    promptSheet('記録を取り消す', '削除ではなく「取消」として履歴に残り、予算から外れます。理由を入力してください。', '例：二重に入力したため').then(function (reason) {
-      if (reason === null) return;
-      var vid = d.void;
-      call('voidEvent', vid, reason).then(function (r) { upsertEvent(r.event); renderHistory(); renderBudget(); undoToast('取り消しました', function () { return call('restoreEvent', vid).then(function (r2) { upsertEvent(r2.event); renderHistory(); renderBudget(); }); }); }).catch(function (err) { toast(err.message, true); });
-    }); return;
-  }
+  if (d.void) { openDelete(d.void); return; }
+  if (d.unvoid) { call('restoreEvent', d.unvoid).then(function (r) { upsertEvent(r.event); renderHistory(); renderBudget(); toast('元に戻しました'); }).catch(function (err) { toast(err.message, true); }); return; }
+  if (d.xadd) { openExtraAdd(d.xadd); return; }
+  if (d.xdone) { extraDone(d.xdone, d.xid, d.flag === '1'); return; }
+  if (d.xdel) { extraDel(d.xdel, d.xid); return; }
   if (d.gtog) { E.gcol = E.gcol || {}; E.gcol[d.gtog] = !E.gcol[d.gtog]; renderPeople(); return; }
   if (d.gall) { attGroupSet(d.gall, true); return; }
   if (d.gnone) { attGroupSet(d.gnone, false); return; }
@@ -4166,7 +4499,7 @@ document.addEventListener('click', function (e) {
     }
     case 'guestAdd': addGuest(); break;
     case 'payAll': E.showAllPayers = !E.showAllPayers; renderPeople(); break;
-    case 'allPaid': E.sel.forEach(function (id) { if (E.payers.indexOf(id) < 0) E.paid[id] = true; }); renderPaid(); saveDraft(); break;
+    case 'allPaid': E.sel.forEach(function (id) { if (E.payers[0] === EACH ? id !== E.advancer : E.payers.indexOf(id) < 0) E.paid[id] = true; }); renderPaid(); saveDraft(); break;
     case 'saveBtn': saveEntry(); break;
     case 'resetEntry': confirmSheet('入力を消しますか？', '保存していない入力内容と選んだ写真が消えます。', '消す', true).then(function (ok) { if (ok) { clearDraft(); newEntry(); renderEntry(); } }); break;
     case 'cancelEdit': newEntry(); restoreDraft(); renderEntry(); go('history'); break;
@@ -4422,7 +4755,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.3.1', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.6.1', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
