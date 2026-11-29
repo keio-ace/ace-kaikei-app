@@ -955,7 +955,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.0.0';
+var APP_VERSION_UI = '2.1.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -1724,6 +1724,7 @@ function doSave(r) {
   }).then(function () { $('saveBtn').disabled = false; });
 }
 function upsertEvent(ev) {
+  paidPending(ev);
   var i = S.events.findIndex(function (x) { return x.id === ev.id; });
   if (i >= 0) S.events[i] = ev; else S.events.push(ev);
 }
@@ -1960,6 +1961,7 @@ function evDetail(e) {
     return chip(m, e.status === 'void' ? 'view' : 'hpaid', { on: !!a.paid, rep: !!a.report, isNew: a.isNew, amt: (same ? '' : yen_(a.burden) + '円') + (a.paid ? ' ✓' : a.report ? ' 報告' : ''), eid: e.id, fy: e.fiscalYear });
   }).join('');
   var payHead = payers[0] === EACH ? '各自払い' : others.length ? '支払い ' + nPaid + '/' + others.length + '人' + (same ? '（1人 ' + yen_(others[0].burden) + '円）' : '') : '';
+  var nLeft = e.status === 'void' || S.me.role === 'viewer' ? 0 : unpaidOf(e).length;
   var files = (e.receiptFileIds || []).map(function (id, i) { return '<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view">領収書' + (i + 1) + ' ↗</a>'; })
     .concat((e.photoFileIds || []).map(function (id, i) { return '<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view">写真' + (i + 1) + ' ↗</a>'; })).join('　');
   var admin = S.me.role === 'admin';
@@ -1970,7 +1972,7 @@ function evDetail(e) {
   // 「編集」「写真を追加」は詳細のいちばん上に（下までスクロールしなくても押せるように）
   var top = e.status !== 'void' && S.me.role !== 'viewer' ? '<div class="row" style="gap:8px;margin-bottom:12px"><button type="button" class="btn sm" data-edit="' + esc(e.id) + '">' + ic('doc') + '編集</button><button type="button" class="btn sec sm" data-evphoto="' + esc(e.id) + '">' + ic('photo') + '写真を追加</button></div>' : '';
   return '<div class="evd">' + top + (e.status === 'void' ? '' : evSteps(e)) +
-    '<div class="row between" style="margin-top:12px"><b>' + esc(payHead) + '</b><span class="muted">タップ＝支払いの確認</span></div><div class="chips sm" style="margin:6px 0">' + chips + '</div>' +
+    '<div class="row between" style="margin-top:12px"><b>' + esc(payHead) + '</b>' + (nLeft > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap;flex-shrink:0" data-paidall="' + esc(e.id) + '">' + ic('check') + '全員確認</button>' : '<span class="muted">タップ＝支払いの確認</span>') + '</div>' + (nLeft > 1 ? '<div class="muted" style="font-size:12px">名前をタップすると1人ずつ確認・取り消しできます（緑＝確認済み）。</div>' : '') + '<div class="chips sm" style="margin:6px 0">' + chips + '</div>' +
     '<div class="muted" style="font-size:12px">緑＝確認済み・黄色＝本人から報告あり・点線＝まだ。「新」はこの食事会での新入生。</div>' +
     '<div><b>計算</b>：' + esc(e.formula) + '</div>' +
     (e.overridden ? '<div class="neg"><b>例外</b>：原則 ' + yen_(e.calculatedSubsidy) + '円 → ' + yen_(e.subsidy) + '円（' + esc(e.overrideReason) + '）</div>' : '') +
@@ -2125,29 +2127,67 @@ function histPaid(eid, mid) {
   if (a.report && !a.paid) { openConfirmPaid(eid, mid); return; }
   setPaid(eid, mid, !a.paid);
 }
-/** 支払いの確認（支払人・会計担当）。画面を先に変えて、通信は裏で行う */
-function setPaid(eid, mid, next) {
+/* 支払いの確認（支払人・会計担当）：押した瞬間に画面を変え、保存は裏で行う。
+ * 続けて何人も押しても、先に届いたサーバーの返事で後の人が「復活」しないよう、保存中の確認は PAID_PEND に覚えておき、
+ * サーバーから届いた記録（upsertEvent・読み込み）に上書きして反映する。もう一度押せば戻せるので「元に戻す」は出さない */
+var PAID_PEND = {}, PAID_SEQ = 0;
+function paidPending(ev) {
+  (ev && ev.attendees || []).forEach(function (a) { var p = PAID_PEND[ev.id + '|' + a.id]; if (p) a.paid = p.v; });
+  return ev;
+}
+function findAtt(eid, mid) {
+  var e = S.events.filter(function (x) { return x.id === eid; })[0];
+  return e ? (e.attendees || []).filter(function (x) { return x.id === mid; })[0] : null;
+}
+/** mids：1人のID か IDの配列。opt.undo：まとめて確認したときだけ「元に戻す」を出す（文言） */
+function setPaid(eid, mids, next, opt) {
+  opt = opt || {};
+  mids = [].concat(mids).filter(function (id) { var a = findAtt(eid, id); return a && !!a.paid !== !!next; });
+  if (!mids.length) return;
+  var seq = ++PAID_SEQ;
+  mids.forEach(function (id) { PAID_PEND[eid + '|' + id] = { v: !!next, n: seq }; findAtt(eid, id).paid = !!next; });
+  refreshPayViews();
+  var settle = function (failed) {
+    mids.forEach(function (id) {
+      var k = eid + '|' + id;
+      if (!PAID_PEND[k] || PAID_PEND[k].n !== seq) return;      // あとからもう一度押された人は、その保存に任せる
+      delete PAID_PEND[k];
+      if (failed) { var a = findAtt(eid, id); if (a) a.paid = !next; }
+    });
+  };
+  call('setAttendeesPaid', eid, mids, !!next).then(function (ev) {
+    settle(false); upsertEvent(ev); refreshPayViews();
+    if (opt.undo) undoToast(opt.undo, function () { setPaid(eid, mids, !next); });
+  }).catch(function (err) { settle(true); refreshPayViews(); toast('保存できませんでした：' + err.message, true); });
+}
+/** まだ確認していない参加者（支払人以外）を全員まとめて確認済みに */
+function unpaidOf(e) { return (e.attendees || []).filter(function (a) { return !a.paid && !isPayerOf(e, a.id) && Number(a.burden || 0) > 0; }); }
+function paidAll(eid) {
   var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
-  var a = e.attendees.filter(function (x) { return x.id === mid; })[0]; if (!a) return;
-  a.paid = next; refreshPayViews();
-  S.inflight++;
-  call('setAttendeePaid', eid, mid, next).then(function (ev) { S.inflight--; upsertEvent(ev); refreshPayViews(); undoToast(a.name + '：' + (next ? '支払いを確認しました' : '未払いに戻しました'), function () { return call('setAttendeePaid', eid, mid, !next).then(function (ev2) { upsertEvent(ev2); refreshPayViews(); }); }); })
-    .catch(function (err) { S.inflight--; a.paid = !next; refreshPayViews(); toast(err.message, true); });
+  var rows = unpaidOf(e); if (!rows.length) return;
+  setPaid(eid, rows.map(function (a) { return a.id; }), true, { undo: rows.length + '人の支払いを確認しました' });
 }
 function refreshPayViews() { if (S.view === 'history') renderHistory(); if (S.view === 'home') { renderPayCards(); renderOwed(); } }
-/** 立替の完了・未完了を切り替える：画面をすぐ変え、保存は裏で（失敗したら元に戻して知らせる）。「元に戻す」も出す */
+/** 立替の完了・未完了を切り替える：画面をすぐ変え、保存は裏で（失敗したら元に戻して知らせる） */
 function reimb(eid, flag) {
   var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
   var run = function () {
     var prev = e.reimbursed;
     e.reimbursed = flag; refreshReimb();
     call('setReimbursed', eid, flag).then(function (ev) {
-      upsertEvent(ev); refreshReimb();
-      undoToast(flag ? '立替完了にしました' : '立替を未完了に戻しました', function () { return call('setReimbursed', eid, !flag).then(function (ev2) { upsertEvent(ev2); refreshReimb(); }); });
+      upsertEvent(ev); refreshReimb();   // もう一度押せば戻せるので「元に戻す」は出さない
     }).catch(function (err) { e.reimbursed = prev; refreshReimb(); toast('変更できませんでした：' + err.message, true); });
   };
   if (!flag && e.status === 'approved') confirmSheet('会計チェック済みの記録です', '立替を「未完了」に戻しますか？（会計チェックはそのままです。必要なら外してください）', '未完了に戻す', true).then(function (ok) { if (ok) run(); });
   else run();
+}
+/** 会計チェック：画面をすぐ変え、保存は裏で（もう一度押せば外せるので「元に戻す」は出さない） */
+function approveUI(eid, ap) {
+  var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
+  var prev = e.status;
+  e.status = ap ? 'approved' : 'recorded'; e.approvedBy = ap ? S.me.email : ''; renderHistory();
+  call('approveEvent', eid, ap).then(function (ev) { upsertEvent(ev); renderHistory(); })
+    .catch(function (err) { e.status = prev; renderHistory(); toast('保存できませんでした：' + err.message, true); });
 }
 function toggleReimb(eid) { var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (e) reimb(eid, !e.reimbursed); }
 function refreshReimb() { renderBudget(); if (S.view === 'history') renderHistory(); }
@@ -3268,10 +3308,11 @@ function renderPayCards() {
   if (cols.length) {
     var nrep = 0; cols.forEach(function (c) { c.rows.forEach(function (a) { if (a.report) nrep++; }); });
     html += '<div class="sechead">自分が受け取る分 <span class="r">' + (nrep ? '<span class="bd warn">確認待ち ' + nrep + '</span>' : '') + '</span></div><div class="card" style="margin-top:0">' +
-      '<div class="hint" style="margin-top:0">名前をタップして確認（黄色＝本人から支払いの報告あり）。</div>' +
+      '<div class="hint" style="margin-top:0">名前をタップして確認（黄色＝本人から支払いの報告あり）。間違えて押したときは「編集」から戻せます。</div>' +
       cols.map(function (c) {
         var e = c.e;
-        return '<div style="margin:10px 0 4px"><b>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</b> <span class="muted">' + c.rows.length + '人・' + yen_(c.rows.reduce(function (s, a) { return s + Number(a.burden); }, 0)) + '円</span></div><div class="chips">' +
+        return '<div class="row between" style="margin:10px 0 4px;gap:8px;flex-wrap:wrap"><span><b>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</b> <span class="muted">' + c.rows.length + '人・' + yen_(c.rows.reduce(function (s, a) { return s + Number(a.burden); }, 0)) + '円</span></span>' +
+          '<span class="row" style="gap:6px">' + (c.rows.length > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap" data-paidall="' + esc(e.id) + '">全員確認</button>' : '') + '<button type="button" class="btn gray sm" data-open="' + esc(e.id) + '">' + ic('doc') + '編集</button></span></div><div class="chips">' +
           c.rows.map(function (a) { var m = member(a.id) || { id: a.id, name: a.name }; return chip(m, 'hpaid', { on: false, rep: !!a.report, amt: yen_(a.burden) + '円' + (a.report ? ' ' + (PAY_LABEL[a.report.method] || '') : ''), eid: e.id }); }).join('') + '</div>';
       }).join('') + '</div>';
   }
@@ -3298,21 +3339,35 @@ function pickMember(title, cur, done) {
   if ($('pmClear')) $('pmClear').onclick = function () { closeSheet(); done(''); };
   $('pmList').onclick = function (ev) { var b = ev.target.closest('[data-pickm]'); if (!b) return; closeSheet(); done(b.dataset.pickm); };
 }
-function saveProfileUI(input, noUndo) {
-  var self = !input.email || input.email === S.me.email, old = self ? { memberId: S.me.memberId || '', paypayUrl: S.me.paypayUrl || '', defaultPayerId: S.me.defaultPayerId || '' } : (profileOf(input.email) || { memberId: '' });
-  busy(true, '保存中…');
+/** 自分の名前（名簿との紐付け）・PayPay・デフォルトの支払人を保存。
+ *  押した瞬間に画面へ反映し、保存は裏で行う（失敗したら元に戻して知らせる）。選び直せば戻せるので「元に戻す」は出さない */
+function saveProfileUI(input) {
+  var self = !input.email || input.email === S.me.email, email = self ? S.me.email : String(input.email).trim().toLowerCase();
+  var mid = input.memberId !== undefined ? String(input.memberId || '') : undefined;
+  if (mid) {
+    var taken = (S.profiles || []).filter(function (p) { return p.memberId === mid && String(p.email).toLowerCase() !== email; })[0];
+    if (taken) { toast('その名前は別のアカウント（' + taken.email + '）に紐付いています。そのアカウントで「紐付けを外す」か、管理者に直してもらってください', true); return Promise.resolve(); }
+  }
+  var oldProfiles = (S.profiles || []).map(function (p) { return Object.assign({}, p); });
+  var oldMe = { memberId: S.me.memberId || '', paypayUrl: S.me.paypayUrl || '', defaultPayerId: S.me.defaultPayerId || '' };
+  var p = (S.profiles = S.profiles || []).filter(function (x) { return String(x.email).toLowerCase() === email; })[0];
+  if (!p) { p = { email: email, memberId: '', paypayUrl: '', defaultPayerId: '' }; S.profiles.push(p); }
+  ['memberId', 'paypayUrl', 'defaultPayerId'].forEach(function (k) { if (input[k] !== undefined) p[k] = String(input[k] || ''); });
+  var apply = function (pf) {
+    if (!self) return;
+    S.me.memberId = pf.memberId || ''; S.me.paypayUrl = pf.paypayUrl || ''; S.me.defaultPayerId = pf.defaultPayerId || '';
+    if (E && !E.id && !E.sel.length) E.payers = S.me.defaultPayerId ? [S.me.defaultPayerId] : [];
+  };
+  var redraw = function () { if (S.view === 'settings') renderSettings(); if (S.view === 'home') renderBudget(); };
+  apply(p); redraw();
+  var m = mid ? member(mid) : null;
+  toast(!self ? '紐付けを保存しました' : mid === '' ? '紐付けを外しました' : m ? '「' + m.name + '」として登録しました' : '保存しました');
   return call('saveProfile', input).then(function (r) {
-    busy(false); S.profiles = r.profiles;
-    if (!input.email || input.email === S.me.email) {
-      S.me.memberId = r.profile.memberId; S.me.paypayUrl = r.profile.paypayUrl; S.me.defaultPayerId = r.profile.defaultPayerId || '';
-      if (E && !E.id && !E.sel.length) E.payers = S.me.defaultPayerId ? [S.me.defaultPayerId] : [];
-    }
-    var m = member(r.profile.memberId);
-    var pmsg = input.email && input.email !== S.me.email ? '紐付けを保存しました' : (m ? '「' + m.name + '」として登録しました' : '保存しました');
-    if (noUndo) toast(pmsg);
-    else undoToast(pmsg, function () { var back = { memberId: old.memberId || '' }; if (!self) back.email = input.email; else { back.paypayUrl = old.paypayUrl || ''; back.defaultPayerId = old.defaultPayerId || ''; } return saveProfileUI(back, true); });
-    if (S.view === 'settings') renderSettings(); if (S.view === 'home') renderBudget();
-  }).catch(function (err) { busy(false); toast(err.message, true); });
+    S.profiles = r.profiles; apply(r.profile); redraw();
+  }).catch(function (err) {
+    S.profiles = oldProfiles; if (self) apply(oldMe); redraw();
+    toast('保存できませんでした：' + err.message, true);
+  });
 }
 /** 「払いました」：方法（現金・PayPay・その他）と、任意でスクショ・写真 */
 function openReport(eid) {
@@ -3526,7 +3581,8 @@ document.addEventListener('click', function (e) {
   if (d.open) { S.histOpen = d.open; setHF('all'); go('history'); return; }
   if (d.edit) { editEvent(d.edit); return; }
   if (d.reimb) { reimb(d.reimb, d.flag !== '0'); return; }
-  if (d.approve) { var ap = d.flag === '1', aid = d.approve; call('approveEvent', aid, ap).then(function (ev) { upsertEvent(ev); renderHistory(); undoToast(ap ? '会計チェック済みにしました' : '会計チェックを外しました', function () { return call('approveEvent', aid, !ap).then(function (ev2) { upsertEvent(ev2); renderHistory(); }); }); }).catch(function (err) { toast(err.message, true); }); return; }
+  if (d.approve) { approveUI(d.approve, d.flag === '1'); return; }
+  if (d.paidall) { paidAll(d.paidall); return; }
   if (d.void) {
     promptSheet('記録を取り消す', '削除ではなく「取消」として履歴に残り、予算から外れます。理由を入力してください。', '例：二重に入力したため').then(function (reason) {
       if (reason === null) return;
@@ -3748,7 +3804,7 @@ function load(refresh, opt) {
   if (refresh && !opt.silent) busy(true, '更新中…');   // 初回はスケルトン表示（全画面の「処理中」は出さない）
   return call('bootstrap').then(function (d) {
     S.me = d.me; S.today = d.today; S.currentFy = d.currentFy; S.fys = d.fiscalYears; S.members = d.members; S.statuses = d.statuses || {};
-    S.stamp = d.stamp || ''; S.events = d.events; S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || [];
+    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || [];
     if (!refresh) { S.fy = d.currentFy; if (S.me.role === 'pr' && S.view === 'home') S.view = 'photos'; }
     fillFilters();
     var lastUser = store('ace-last-user');
@@ -3855,7 +3911,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.0.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.1.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
