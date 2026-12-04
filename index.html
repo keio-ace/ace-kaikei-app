@@ -4,6 +4,7 @@
 <base target="_top">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>時事英語研究会｜食事会会計</title>
@@ -125,6 +126,9 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .chip .t{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px;background:var(--new-soft);color:var(--new)}
 .chip .g{font-size:12px;color:var(--sub);margin-left:3px;font-weight:500}
 .chip .amt{font-size:12px;margin-left:5px;font-weight:700;font-variant-numeric:tabular-nums}
+.chip .pd{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px;background:var(--green-soft);color:var(--green)}
+.chip .fee{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px}
+.chip .fee.ok{background:var(--green-soft);color:var(--green)}.chip .fee.ng{background:var(--warn-soft);color:var(--warn)}
 .chip .pn{font-size:10.5px;font-weight:700;color:var(--new);margin-left:4px;opacity:.8}
 .evst{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 0 10px 64px;margin-top:-2px}
 .rp{display:inline-flex;align-items:center;gap:5px;border:1.5px solid transparent;border-radius:999px;padding:5px 11px;font-size:13.5px;font-weight:700;min-height:34px;background:var(--fill);color:var(--ink)}
@@ -426,7 +430,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
 
     <div class="sechead">参加者 <span class="r" id="attCount">0人</span></div>
     <div class="card" style="margin-top:0">
-      <div class="hint" style="margin-top:0"><b>タップ</b>で参加／取消。<b>長押し</b>でメニュー（新入生にする・名前や学年の編集・削除など）。新入生が1人でもいれば自動で新歓として計算します。</div>
+      <div class="hint" style="margin-top:0"><b>タップ</b>で参加。<b>ダブルタップ</b>で参加＋支払い済み、<b>トリプルタップ</b>で選択を外す。<b>長押し</b>でメニュー（新入生にする・名前や学年の編集・削除など）。新入生が1人でもいれば自動で新歓として計算します。</div>
       <div class="row" style="margin-bottom:10px">
         <input type="search" id="attSearch" class="grow" placeholder="名前で絞り込み" autocomplete="off">
         <button type="button" class="btn sm sec" id="sameAsLast">前回と同じ</button>
@@ -1204,7 +1208,8 @@ function feeSettings_(rec) {
   if (typeof f === 'string') { try { f = JSON.parse(f || '{}'); } catch (e) { f = {}; } }
   f = f || {};
   var num = function (v, d) { var n = toInt_(v); return n === null || n < 0 ? d : n; };
-  return { enabled: f.enabled !== false, joinFee: num(f.joinFee, 3000), renewFee: num(f.renewFee, 0), overrides: f.overrides && typeof f.overrides === 'object' ? f.overrides : {} };
+  return { enabled: f.enabled !== false, joinFee: num(f.joinFee, 3000), renewFee: num(f.renewFee, 0), overrides: f.overrides && typeof f.overrides === 'object' ? f.overrides : {},
+    paid: f.paid && typeof f.paid === 'object' ? f.paid : {} };   // paid：{会員ID: 納めた日}（入会費・継続費を受け取ったか）
 }
 function computeFees_(rec, events, members) {
   var fs = feeSettings_(rec), fy = Number(rec.fiscalYear), wasNew = {};
@@ -1220,10 +1225,13 @@ function computeFees_(rec, events, members) {
     var ov = fs.overrides[m.id];
     var cat = ov === 'new' || ov === 'renew' || ov === 'none' ? ov : auto;
     if (cat === 'renew' && fs.renewFee <= 0 && !ov) cat = 'none';
-    rows.push({ id: m.id, name: m.name, cat: cat, auto: cat === auto && !ov, guest: guest, wasNew: !!wasNew[m.id] });
+    rows.push({ id: m.id, name: m.name, cat: cat, auto: cat === auto && !ov, guest: guest, wasNew: !!wasNew[m.id], paid: cat !== 'none' && !!fs.paid[m.id], paidAt: fs.paid[m.id] || '' });
   });
   var n = rows.filter(function (r) { return r.cat === 'new'; }).length, k = rows.filter(function (r) { return r.cat === 'renew'; }).length;
-  return { enabled: fs.enabled, joinFee: fs.joinFee, renewFee: fs.renewFee, rows: rows, newCount: n, renewCount: k, income: n * fs.joinFee + k * fs.renewFee };
+  var paidRows = rows.filter(function (r) { return r.paid; });
+  var paidIncome = paidRows.reduce(function (a, r) { return a + (r.cat === 'new' ? fs.joinFee : fs.renewFee); }, 0);
+  return { enabled: fs.enabled, joinFee: fs.joinFee, renewFee: fs.renewFee, rows: rows, newCount: n, renewCount: k, income: n * fs.joinFee + k * fs.renewFee,
+    paidCount: paidRows.length, unpaidCount: n + k - paidRows.length, paidIncome: paidIncome };
 }
 </script>
 <script>
@@ -1235,7 +1243,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.7.0';
+var APP_VERSION_UI = '2.8.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
@@ -1300,7 +1308,7 @@ function apiCall(fn, args, extra) {
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }, function () { throw new Error('通信に失敗しました。電波の良い場所でもう一度お試しください（入力内容は残っています）'); })
     .then(function (res) {
       if (res.ok) return res.value;
-      if (res.code === 'AUTH') { store(SESSION_KEY, null); setTimeout(function () { showLogin(res.error); }, 0); }
+      if (res.code === 'AUTH') { store(SESSION_KEY, null); store('ace-snap', null); setTimeout(function () { showLogin(res.error); }, 0); }
       throw new Error(res.error || 'エラーが発生しました');
     }, function (err) { throw /HTTP|JSON|Unexpected/.test(err.message) ? new Error('通信に失敗しました。もう一度お試しください') : err; });
 }
@@ -1341,7 +1349,7 @@ function showLogin(msg) {
 }
 /** ログアウト：この端末のログインと下書きを消す。switchAccount=true なら続けてアカウント選択へ */
 function logout(switchAccount) {
-  ['ace-session', 'ace-login', DRAFT_KEY, 'ace-last-user', 'ace-hf'].forEach(function (k) { store(k, null); });
+  ['ace-session', 'ace-login', DRAFT_KEY, 'ace-last-user', 'ace-hf', 'ace-snap'].forEach(function (k) { store(k, null); });
   if (switchAccount) startLogin(); else location.replace(location.pathname);
 }
 /* 領収書などの画像は、ドライブの共有がない人でも見られるようアプリの中で開く */
@@ -1472,7 +1480,8 @@ function chip(m, role, opt) {
   var cls = 'chip ' + (role === 'pay' || role === 'adv' ? 'payer ' : role === 'paid' || role === 'hpaid' ? 'paid ' : '') + (opt.on ? 'on ' : '') + (opt.rep ? 'rep ' : '') + (m.kind === 'guest' ? 'guest ' : '') + (opt.off ? 'off' : '');
   var tag = opt.isNew ? '<span class="t">新</span>' : (opt.prevNew ? '<span class="pn">前回新</span>' : '');
   var g = opt.grade ? '<span class="g">' + esc(opt.grade) + '</span>' : '';
-  var amt = opt.amt !== undefined ? '<span class="amt">' + esc(opt.amt) + '</span>' : '';
+  var amt = (opt.amt !== undefined ? '<span class="amt">' + esc(opt.amt) + '</span>' : '') + (opt.paidMark ? '<span class="pd">' + esc(opt.paidMark) + '</span>' : '') +
+    (opt.fee ? '<span class="fee ' + (opt.fee === 'paid' ? 'ok' : 'ng') + '">' + (opt.fee === 'paid' ? '入会費✓' : '入会費 未') + '</span>' : '');
   return '<button type="button" class="' + cls + '" data-mid="' + esc(m.id) + '" data-role="' + role + '"' + (opt.eid ? ' data-eid="' + esc(opt.eid) + '"' : '') +
     ' data-fy="' + esc(opt.fy || '') + '" aria-pressed="' + (opt.on ? 'true' : 'false') + '">' + esc(m.name) + g + tag + amt + '</button>';
 }
@@ -1603,7 +1612,7 @@ function lastNewMap() {
 
 function onChipTap(el) {
   var id = el.dataset.mid, role = el.dataset.role;
-  if (role === 'att') { toggleAttendee(id); return; }
+  if (role === 'att') { attTap(id); return; }
   if (role === 'pay') { togglePayer(id); return; }
   if (role === 'adv') { E.advancer = E.advancer === id ? '' : id; E.advTouched = true; renderPeople(); renderCalc(); saveDraft(); return; }
   if (role === 'paid') { if (E.paid[id]) delete E.paid[id]; else E.paid[id] = true; renderPaid(); saveDraft(); return; }
@@ -1707,7 +1716,7 @@ function renderPeople() {
   var fy = entryFy() || S.fy, groups = {};
   order.forEach(function (id) {
     var m = member(id); if (!m) return;
-    var g = attGroup(stat(id, fy).grade);
+    var g = attGroupOf(id, fy);
     (groups[g] = groups[g] || []).push(id);
   });
   var html = ATT_GROUPS.filter(function (g) { return groups[g[0]]; }).map(function (g) {
@@ -1716,7 +1725,7 @@ function renderPeople() {
     var nSel = ids.filter(function (id) { return sel.indexOf(id) >= 0; }).length, closed = !!(E.gcol && E.gcol[g[0]]) && !q;
     return '<div class="gsec' + (closed ? ' closed' : '') + '"><div class="gsh"><button type="button" class="gtog" data-gtog="' + g[0] + '" aria-expanded="' + !closed + '"><span class="gchev">' + ic('chev') + '</span><b>' + g[1] + '</b><span class="gcnt' + (nSel ? ' on' : '') + '">' + nSel + '/' + ids.length + '人</span></button>' +
       '<button type="button" class="link gall" data-gall="' + g[0] + '">全員選択</button><button type="button" class="link gall" data-gnone="' + g[0] + '">全員解除</button></div>' +
-      (closed ? '' : '<div class="chips">' + shown.map(function (id) { return chip(member(id), 'att', { on: sel.indexOf(id) >= 0, isNew: attIsNew(id), prevNew: !!E.prevNew[id] }); }).join('') + '</div>') + '</div>';
+      (closed ? '' : '<div class="chips">' + shown.map(function (id) { return chip(member(id), 'att', { on: sel.indexOf(id) >= 0, isNew: attIsNew(id), prevNew: !!E.prevNew[id], paidMark: sel.indexOf(id) >= 0 && E.paid[id] && !entryNoCheck(id) ? (E.payers[0] === EACH ? '✓渡' : '✓払') : '' }); }).join('') + '</div>') + '</div>';
   }).join('');
   $('attChips').innerHTML = html || '<span class="muted">該当する人がいません</span>';
   var n = sel.length, nw = sel.filter(attIsNew).length;
@@ -1745,13 +1754,34 @@ function renderAdvancer() {
     '<div class="chips">' + (ids.length ? ids.map(function (id) { var m = member(id); return m ? chip(m, 'adv', { on: E.advancer === id, isNew: attIsNew(id) }) : ''; }).join('') : '<span class="muted">先に参加者を選んでください</span>') + '</div>' +
     (E.legacyEach && !E.advancer ? '<div class="hint">以前の記録（立替者なし・会の口座から各自に返す）として保存することもできます。</div>' : '');
 }
-var ATT_GROUPS = [['1', '1年生'], ['2', '2年生'], ['3', '3年生'], ['4', '4年生'], ['x', 'その他・学年未設定']];
+var ATT_GROUPS = [['1', '1年生'], ['2', '2年生'], ['3', '3年生'], ['4', '4年生'], ['x', 'その他・学年未設定'], ['g', '未入会（体験者）']];
 function attGroup(g) { return /^[1-4]$/.test(String(g || '')) ? String(g) : 'x'; }
+/** 参加者の見出し：未入会（体験者）は学年に関わらず別にまとめる */
+function attGroupOf(id, fy) { var m = member(id); return m && m.kind === 'guest' ? 'g' : attGroup(stat(id, fy).grade); }
+/** 支払いの確認がいらない人（支払人・各自払いの立替者） */
+function entryNoCheck(id) { return E.payers[0] === EACH ? id === E.advancer : E.payers.indexOf(id) >= 0; }
+/* タップの回数：1回＝参加／取消、2回＝参加＋支払い済み、3回＝選択を外す（すばやく続けて押したとき） */
+var TAPS = {};
+function attTap(id) {
+  var now = Date.now(), t = TAPS[id], m = member(id), nm = m ? m.name : '';
+  if (!t || now - t.at > 450) t = TAPS[id] = { n: 0, at: now };
+  t.n++; t.at = now;
+  if (t.n === 1) { t.wasPayer = E.payers.indexOf(id) >= 0; t.wasAdv = E.advancer === id; toggleAttendee(id); return; }
+  if (t.n === 2) {
+    if (E.sel.indexOf(id) < 0) E.sel.push(id);
+    if (t.wasPayer && E.payers.indexOf(id) < 0) E.payers.push(id);   // 1回目で外れた支払人・立替者は元に戻す
+    if (t.wasAdv && !E.advancer) E.advancer = id;
+    if (entryNoCheck(id)) toast(nm + 'さんは' + (E.payers[0] === EACH ? '立替者' : '支払人') + 'なので、確認はいりません');
+    else { E.paid[id] = true; toast(nm + 'さん：' + (E.payers[0] === EACH ? '助成分を渡した' : '支払い済み') + '（トリプルタップで選択を外す）'); }
+    renderPeople(); renderCalc(); saveDraft(); popChip(id, 'att'); return;
+  }
+  if (t.n === 3) { if (E.sel.indexOf(id) >= 0) toggleAttendee(id); toast(nm + 'さんの選択を外しました'); }
+}
 /** 学年ごとの「全員選択」「全員解除」（休止中の人は対象外） */
 function attGroupSet(key, on) {
   var fy = entryFy() || S.fy;
   memberOrder().forEach(function (id) {
-    var m = member(id); if (!m || attGroup(stat(id, fy).grade) !== key) return;
+    var m = member(id); if (!m || attGroupOf(id, fy) !== key) return;
     var i = E.sel.indexOf(id);
     if (on && i < 0 && m.active) E.sel.push(id);
     if (!on && i >= 0) toggleAttendeeSilent(id);
@@ -2631,16 +2661,22 @@ function renderMembers() {
     if (S.memFilter === 'regular') return m.kind !== 'guest';
     return true;
   });
-  var chipOf = function (m) { var st2 = stat(m.id, fy); return chip(m, 'roster', { grade: $('byGrade').checked ? '' : st2.grade, off: !m.active && !S.memSel[m.id], on: !!S.memSel[m.id], fy: fy }); };
-  if ($('byGrade').checked && list.length) {
+  // 入会費：その年度の会費の対象（新メンバー・継続）の人に「入会費✓」「入会費 未」
+  var feeRows = {}; try { computeFees_(fyRec(fy), S.events, S.members).rows.forEach(function (r) { if (r.cat !== 'none') feeRows[r.id] = r; }); } catch (e) { feeRows = {}; }
+  var chipOf = function (m) { var st2 = stat(m.id, fy), fr = feeRows[m.id]; return chip(m, 'roster', { grade: $('byGrade').checked ? '' : st2.grade, off: !m.active && !S.memSel[m.id], on: !!S.memSel[m.id], fy: fy, fee: fr ? (fr.paid ? 'paid' : 'unpaid') : '' }); };
+  var head = function (label, n) { return '<div class="ghead">' + esc(label) + '<span>' + n + '人</span></div>'; };
+  var guests = list.filter(function (m) { return m.kind === 'guest'; }), regs = list.filter(function (m) { return m.kind !== 'guest'; });
+  var guestHtml = guests.length && S.memFilter !== 'guest' ? '<div style="width:100%;margin-top:6px">' + head('未入会（体験者）', guests.length) + '<div class="chips">' + guests.map(chipOf).join('') + '</div></div>' : '';
+  if (S.memFilter === 'guest') { regs = guests; guests = []; }
+  if ($('byGrade').checked && regs.length) {
     var groups = {};
-    list.forEach(function (m) { var g = stat(m.id, fy).grade || ''; (groups[g] = groups[g] || []).push(m); });
+    regs.forEach(function (m) { var g = stat(m.id, fy).grade || ''; (groups[g] = groups[g] || []).push(m); });
     var order = GRADE_OPTIONS_.concat(Object.keys(groups).filter(function (g) { return g && GRADE_OPTIONS_.indexOf(g) < 0; }).sort(), ['']);
     $('memChips').innerHTML = order.filter(function (g) { return groups[g]; }).map(function (g) {
-      return '<div style="width:100%"><div class="ghead">' + esc(gradeLabel_(g)) + '<span>' + groups[g].length + '人</span></div><div class="chips">' + groups[g].map(chipOf).join('') + '</div></div>';
-    }).join('');
+      return '<div style="width:100%">' + head(gradeLabel_(g), groups[g].length) + '<div class="chips">' + groups[g].map(chipOf).join('') + '</div></div>';
+    }).join('') + guestHtml;
   } else {
-    $('memChips').innerHTML = list.map(chipOf).join('') || '<span class="muted">該当する人がいません</span>';
+    $('memChips').innerHTML = (regs.length ? (guestHtml ? '<div style="width:100%">' + head('会員', regs.length) + '<div class="chips">' + regs.map(chipOf).join('') + '</div></div>' : regs.map(chipOf).join('')) : '') + guestHtml || '<span class="muted">該当する人がいません</span>';
   }
   var act = liveMembers().filter(function (m) { return m.active; });
   $('memCount').textContent = act.length + '人';
@@ -2727,7 +2763,7 @@ function openGradeBulk() {
 }
 
 /* 名簿ファイルの読み込み：サーバーは表を返すだけ。列の判定と候補作成は parseRoster_（Rules.gs）で画面内 */
-var IMP = null;
+var IMP = null, IMP_FORM = false;   // IMP_FORM：入会フォームの回答から読み込んだ（追加した人を新メンバーにする）
 function readRoster(input) {
   busy(true, '読み込み中…（Excelは変換に少し時間がかかります）');
   call('readRosterSource', input).then(function (r) {
@@ -2790,7 +2826,9 @@ function openImport() {
     call('importRoster', { fiscalYear: S.fy, rows: rows, updateGrades: IMP.updateGrades }).then(function (r) {
       busy(false); closeSheet();
       r.added.forEach(function (m2) { S.members.push(m2); }); S.statuses = r.statuses; if (E) E.order = null;
-      renderMembers();
+      if (IMP_FORM && r.added.length && S.me.role === 'admin') { var ovf = {}; r.added.forEach(function (m2) { ovf[m2.id] = 'new'; }); saveFees({ overrides: ovf }, r.added.length + '人を新メンバー（入会費の対象）にしました'); }
+      IMP_FORM = false;
+      if (S.view === 'members') renderMembers(); else if ($('feeBox')) renderFeeBox();
       if (r.added.length) undoToast(r.added.length + '人を追加しました' + (r.gradesSet ? '（学年 ' + r.gradesSet + '人）' : ''), function () { return call('deleteMembers', r.added.map(function (x) { return x.id; })).then(function (r2) { S.members = r2.members; if (E) E.order = null; if (S.view === 'members') renderMembers(); }); });
       else toast('追加した人はいません' + (r.gradesSet ? '（学年 ' + r.gradesSet + '人を更新）' : ''));
     }).catch(function (err) { busy(false); toast(err.message, true); });
@@ -2805,6 +2843,11 @@ function openMember(id) {
     '<label class="f">氏名（提出書類の参加者氏名欄に使用・任意）</label><input type="text" id="mFull" value="' + esc(m.fullName || '') + '" placeholder="例：榊原 光博">' +
     '<label class="f">' + fy + '年度の学年</label>' + gradeSelect('mGrade', s.grade || '') +
     '<label class="switch"><input type="checkbox" id="mGuest"' + (m.kind === 'guest' ? ' checked' : '') + '> 体験者（未入会）</label>' +
+    (function () {
+      var fr = computeFees_(fyRec(fy), S.events, S.members).rows.filter(function (r) { return r.id === id && r.cat !== 'none'; })[0];
+      if (!fr) return '';
+      return '<label class="switch"><input type="checkbox" id="mFeePaid"' + (fr.paid ? ' checked' : '') + (S.me.role === 'admin' ? '' : ' disabled') + '> ' + fy + '年度の' + (fr.cat === 'new' ? '入会費' : '継続費') + 'を受け取った' + (fr.paidAt ? '（' + esc(fr.paidAt) + '）' : '') + '</label>';
+    })() +
     '<label class="switch"><input type="checkbox" id="mActive"' + (m.active ? ' checked' : '') + '> 名簿に表示（外すと休止）</label>' +
     '<label class="f">メモ</label><input type="text" id="mNote" value="' + esc(m.note || '') + '">' +
     '<div class="acts"><button type="button" class="btn sec" id="mCancel">閉じる</button><button type="button" class="btn" id="mSave">保存</button></div>' +
@@ -2812,6 +2855,8 @@ function openMember(id) {
   $('mCancel').onclick = closeSheet;
   $('mDelete').onclick = function () { closeSheet(); setTimeout(function () { deleteMembersUI([id]); }, 320); };
   $('mSave').onclick = function () {
+    var fpb = $('mFeePaid');
+    if (fpb && !fpb.disabled && fpb.checked !== fpb.defaultChecked) { var pdm = {}; pdm[id] = fpb.checked; saveFees({ paid: pdm }, fpb.checked ? '入会費を受け取りました' : '入会費を「まだ」に戻しました'); }
     var name = $('mName').value.trim().replace(/\s+/g, ' ');
     if (!name) { toast('名前を入力してください', true); return; }
     if (S.members.some(function (x) { return x.name === name && x.id !== id; })) { toast('同じ表示名の会員がいます。名字＋名前の頭文字などで区別してください', true); return; }
@@ -3333,9 +3378,18 @@ function renderFeeBox() {
     '<div class="row"><div class="grow"><label class="f" for="feeJoin">入会費（1人・円）</label><input type="text" inputmode="numeric" id="feeJoin" value="' + fs.joinFee + '"' + dis + '></div>' +
     '<div class="grow"><label class="f" for="feeRenew">継続費（1人・円。0＝集めない）</label><input type="text" inputmode="numeric" id="feeRenew" value="' + fs.renewFee + '"' + dis + '></div></div>' +
     '<div class="notice info" id="feeSum">新メンバー ' + f.newCount + '人 × ' + yen_(f.joinFee) + '円' + (f.renewFee > 0 ? ' ＋ 継続 ' + f.renewCount + '人 × ' + yen_(f.renewFee) + '円' : '') + ' ＝ <b>' + yen_(f.income) + '円</b>' + (fs.enabled ? '' : '（残り金額には入れていません）') + '</div>' +
-    '<button type="button" class="btn sec full" id="feeList">' + ic('people') + '会費を納めた人を確かめる・変える</button>' +
+    (f.newCount + f.renewCount ? '<div class="hint">受け取り済み ' + f.paidCount + '人・' + yen_(f.paidIncome) + '円／まだ ' + f.unpaidCount + '人</div>' : '') +
+    '<button type="button" class="btn sec full" id="feeList">' + ic('people') + '会費の対象の人と受け取りを確かめる・足す</button>' +
+    (admin ? '<div class="sechead" style="margin:16px 0 6px">入会フォーム</div><div class="hint" style="margin-top:0">Googleフォームの入会フォームの回答（スプレッドシート）を登録しておくと、「回答を読み込む」で名簿に追加し、新メンバー（入会費の対象）にできます。</div>' +
+      '<div class="row"><input type="text" id="efUrl" class="grow" placeholder="回答のスプレッドシートのURL" value="' + esc(S.entryFormUrl || '') + '" autocomplete="off" data-nofocus="1"><button type="button" class="btn sm sec" id="efSave">登録</button></div>' +
+      (S.entryFormUrl ? '<button type="button" class="btn full" id="efRead" style="margin-top:8px">' + ic('people') + '入会フォームの回答を読み込む</button>' : '') : '') +
     (admin ? '<button type="button" class="btn full" id="feeSave" style="margin-top:8px">会費の設定を保存</button>' : '');
   $('feeList').onclick = openFeeList;
+  if ($('efSave')) $('efSave').onclick = function () {
+    var u = $('efUrl').value.trim(); busy(true, '保存中…');
+    call('saveEntryFormUrl', u).then(function (r) { busy(false); S.entryFormUrl = r.entryFormUrl; renderFeeBox(); toast(u ? '入会フォームを登録しました' : '登録を外しました'); }).catch(function (err) { busy(false); toast(err.message, true); });
+  };
+  if ($('efRead')) $('efRead').onclick = function () { IMP_FORM = true; readRoster({ url: S.entryFormUrl }); };
   if ($('feeSave')) $('feeSave').onclick = function () {
     saveFees({ enabled: $('feeOn').checked, joinFee: $('feeJoin').value.trim(), renewFee: $('feeRenew').value.trim() }, '会費の設定を保存しました');
   };
@@ -3347,32 +3401,36 @@ function saveFees(input, msg) {
   var toInt = function (v, d) { var n = toInt_(v); return n === null ? d : n; };
   var ov = Object.assign({}, cur.overrides);
   Object.keys(input.overrides || {}).forEach(function (id) { var v = input.overrides[id]; if (v) ov[id] = v; else delete ov[id]; });
+  var pd = Object.assign({}, cur.paid);
+  Object.keys(input.paid || {}).forEach(function (id) { if (input.paid[id]) pd[id] = pd[id] || S.today; else delete pd[id]; });
   rec.feeSettings = { enabled: input.enabled === undefined ? cur.enabled : input.enabled, joinFee: input.joinFee === undefined ? cur.joinFee : toInt(input.joinFee, cur.joinFee),
-    renewFee: input.renewFee === undefined ? cur.renewFee : toInt(input.renewFee, cur.renewFee), overrides: ov };
+    renewFee: input.renewFee === undefined ? cur.renewFee : toInt(input.renewFee, cur.renewFee), overrides: ov, paid: pd };
   delete rec.isDefault;
   if (i >= 0) S.fys[i] = rec; else S.fys.push(rec);
-  renderFeeBox(); renderBudget(); toast(msg);
-  return call('saveFeeSettings', fy, input).then(function (r) { S.fys = r.fiscalYears; renderFeeBox(); renderBudget(); })
+  renderFeeBox(); renderBudget(); if (S.view === 'members') renderMembers(); toast(msg);
+  return call('saveFeeSettings', fy, input).then(function (r) { S.fys = r.fiscalYears; renderFeeBox(); renderBudget(); if (S.view === 'members') renderMembers(); })
     .catch(function (err) { if (oldRec) S.fys[i] = oldRec; else S.fys = S.fys.filter(function (r) { return r !== rec; }); renderFeeBox(); renderBudget(); toast('保存できませんでした：' + err.message, true); });
 }
 /** 会費を納めた人の一覧：推測（新歓に参加した人）を確かめ、名簿から選んで足す・外す。名簿にいない人はここで追加できる */
 function openFeeList() {
-  var fy = S.fy, admin = S.me.role === 'admin', draft = {}, showAll = false;
+  var fy = S.fy, admin = S.me.role === 'admin', draft = {}, draftPaid = {}, showAll = false;
   var draw = function () {
     var rec = Object.assign({}, fyRec(fy)), fs = feeSettings_(rec);
-    rec.feeSettings = Object.assign({}, fs, { overrides: Object.assign({}, fs.overrides, draft) });
+    var pdm = Object.assign({}, fs.paid); Object.keys(draftPaid).forEach(function (k) { if (draftPaid[k]) pdm[k] = pdm[k] || S.today; else delete pdm[k]; });
+    rec.feeSettings = Object.assign({}, fs, { overrides: Object.assign({}, fs.overrides, draft), paid: pdm });
     Object.keys(rec.feeSettings.overrides).forEach(function (k) { if (!rec.feeSettings.overrides[k]) delete rec.feeSettings.overrides[k]; });
     var f = computeFees_(rec, S.events, S.members), q = normalize_($('fqQ') ? $('fqQ').value : '');
     var rows = f.rows.filter(function (r) { return (showAll || r.cat !== 'none') && (!q || normalize_(r.name).indexOf(q) >= 0); });
     var order = { 'new': 0, renew: 1, none: 2 };
     rows.sort(function (a, b) { return order[a.cat] - order[b.cat] || (a.name < b.name ? -1 : 1); });
-    $('fqSum').innerHTML = '新メンバー <b>' + f.newCount + '人</b>' + (f.renewFee > 0 ? '・継続 <b>' + f.renewCount + '人</b>' : '') + ' ＝ ' + yen_(f.income) + '円';
-    $('fqAll').textContent = showAll ? '納めた人だけ表示' : '名簿の全員を表示（足す）';
+    $('fqSum').innerHTML = '新メンバー <b>' + f.newCount + '人</b>' + (f.renewFee > 0 ? '・継続 <b>' + f.renewCount + '人</b>' : '') + ' ＝ ' + yen_(f.income) + '円<br>受け取り済み <b>' + f.paidCount + '人</b>・まだ <b>' + f.unpaidCount + '人</b>';
+    $('fqAll').innerHTML = showAll ? '会費の対象の人だけ表示' : ic('plus') + '名簿から足す（食事会に来ていない新メンバーなど）';
     $('fqList').innerHTML = rows.map(function (r) {
       var tags = (r.guest ? '<span class="bd red">未入会</span> ' : '') + (r.wasNew ? '<span class="bd w">新歓に参加</span> ' : '') + (r.auto ? '' : '<span class="bd gray">手で変更</span>');
       var opts = ['new', 'renew', 'none'].filter(function (c) { return c !== 'renew' || f.renewFee > 0 || r.cat === 'renew'; });
       return '<div class="grow2"><span>' + esc(r.name) + ' ' + tags + (r.guest && r.cat !== 'none' ? '<br><span class="neg" style="font-size:12px">名簿では「体験者（未入会）」です。会費を納めていれば名簿も直してください</span>' : '') + '</span>' +
-        '<select class="in" data-feem="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + '>' + opts.map(function (c) { return '<option value="' + c + '"' + (c === r.cat ? ' selected' : '') + '>' + FEE_CAT[c] + '</option>'; }).join('') + '</select></div>';
+        '<span class="row" style="gap:6px;flex-shrink:0">' + (r.cat !== 'none' ? '<button type="button" class="rp ' + (r.paid ? 'ok' : 'ng') + '" data-feepd="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + '>' + (r.paid ? ic('check') + '受取済' : '<span class="dot"></span>まだ') + '</button>' : '') +
+        '<select class="in" data-feem="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + ' style="width:auto">' + opts.map(function (c) { return '<option value="' + c + '"' + (c === r.cat ? ' selected' : '') + '>' + FEE_CAT[c] + '</option>'; }).join('') + '</select></span></div>';
     }).join('') || '<div class="muted">いません。「名簿の全員を表示」から足せます</div>';
     $('fqList').querySelectorAll('[data-feem]').forEach(function (sel) {
       sel.onchange = function () {
@@ -3380,28 +3438,43 @@ function openFeeList() {
         draft[id] = auto && auto.cat === sel.value ? '' : sel.value; draw();
       };
     });
+    $('fqList').querySelectorAll('[data-feepd]').forEach(function (b) {
+      b.onclick = function () { var id = b.dataset.feepd, row = f.rows.filter(function (x) { return x.id === id; })[0]; draftPaid[id] = !(row && row.paid); draw(); };
+    });
   };
-  openSheet('<h3>' + fy + '年度 会費を納めた人</h3><div class="hint">「新歓に参加」はアプリの記録から推測した人です。実際に納めたか確かめてください。食事会に来ていない人は「名簿の全員を表示」から足すか、下で名簿に追加します。</div>' +
+  openSheet('<h3>' + fy + '年度 会費の対象と受け取り</h3><div class="hint">「新歓に参加」はアプリの記録から推測した人です。入会費を受け取ったら「まだ」を押して「受取済」にします。食事会に来ていない新メンバーは「名簿から足す」で選ぶか、名簿にいなければ下で追加します。</div>' +
     '<div class="notice info" id="fqSum"></div><input type="search" id="fqQ" placeholder="名前で検索" autocomplete="off" data-nofocus="1">' +
-    '<button type="button" class="link" id="fqAll" style="margin:8px 0"></button><div id="fqList" style="max-height:44vh;overflow:auto"></div>' +
-    (admin ? '<div class="row" style="margin-top:10px"><input type="text" id="fqNew" class="grow" placeholder="名簿にいない人の名前（入会費を納めた人）" autocomplete="off"><button type="button" class="btn sm sec" id="fqAdd">追加</button></div>' : '') +
+    '<button type="button" class="btn sec sm" id="fqAll" style="margin:8px 0"></button><div id="fqList" style="max-height:44vh;overflow:auto"></div>' +
+    (admin ? '<div class="row" style="margin-top:10px"><input type="text" id="fqNew" class="grow" placeholder="名簿にいない新メンバーの名前" autocomplete="off" enterkeyhint="done"><button type="button" class="btn sm sec" id="fqAdd">追加</button></div>' : '') +
     '<div class="acts"><button type="button" class="btn sec" id="fqNo">閉じる</button>' + (admin ? '<button type="button" class="btn" id="fqYes">保存</button>' : '') + '</div>');
   $('fqQ').addEventListener('input', draw);
   $('fqAll').onclick = function () { showAll = !showAll; draw(); };
   $('fqNo').onclick = closeSheet;
-  if ($('fqAdd')) $('fqAdd').onclick = function () {
-    var name = $('fqNew').value.trim().replace(/\s+/g, ' '); if (!name) return;
+  // 名簿にいない人を追加：押したらすぐ入力を空にしてキーボードを閉じ、「追加しました」を出す（保存は裏で）
+  var addNew = function () {
+    var inp = $('fqNew'), name = inp.value.trim().replace(/\s+/g, ' '); if (!name) { inp.focus(); return; }
+    inp.value = ''; inp.blur();
     var ex = liveMembers().filter(function (m) { return m.name === name; })[0];
-    if (ex) { draft[ex.id] = 'new'; $('fqNew').value = ''; draw(); toast('名簿の「' + name + '」を新メンバーにしました'); return; }
-    $('fqAdd').disabled = true;
+    if (ex) { draft[ex.id] = 'new'; showAll = false; draw(); toast('名簿の「' + name + '」を新メンバーにしました（「保存」で確定）'); return; }
+    var tmp = { id: 'tmp-' + uid(), name: name, fullName: '', kind: 'member', active: true, note: '' };
+    S.members.push(tmp); draft[tmp.id] = 'new'; draw();
+    toast('「' + name + '」を追加しました（「保存」で会費にも入ります）');
     call('addMembers', { names: name, kind: 'member' }).then(function (r) {
+      S.members = S.members.filter(function (m) { return m !== tmp; }); delete draft[tmp.id];
       r.added.forEach(function (m) { S.members.push(m); draft[m.id] = 'new'; });
-      $('fqAdd').disabled = false; $('fqNew').value = ''; draw(); toast('「' + name + '」を名簿に追加しました（保存で会費にも入ります）');
-    }).catch(function (err) { $('fqAdd').disabled = false; toast(err.message, true); });
+      if (E) E.order = null; if ($('fqList')) draw();
+    }).catch(function (err) {
+      S.members = S.members.filter(function (m) { return m !== tmp; }); delete draft[tmp.id];
+      if ($('fqList')) { draw(); if (!$('fqNew').value) $('fqNew').value = name; }
+      toast('追加できませんでした：' + err.message, true);
+    });
   };
+  if ($('fqAdd')) { $('fqAdd').onclick = addNew; $('fqNew').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addNew(); } }); }
   if ($('fqYes')) $('fqYes').onclick = function () {
+    if (S.members.some(function (m) { return /^tmp-/.test(m.id); })) { toast('名簿への追加が終わるまで少し待ってください', true); return; }
     var ov = {}; Object.keys(draft).forEach(function (k) { ov[k] = draft[k]; });
-    closeSheet(); if (Object.keys(ov).length) saveFees({ overrides: ov }, '会費を納めた人を保存しました');
+    var pd = Object.assign({}, draftPaid);
+    closeSheet(); if (Object.keys(ov).length || Object.keys(pd).length) saveFees({ overrides: ov, paid: pd }, '会費の対象と受け取りを保存しました');
   };
   draw();
 }
@@ -4027,14 +4100,15 @@ function runPhotoUpload() {
   if (!noDate && !isIsoDate_(date)) { toast('日付を選ぶか「日付を設定しない」をオンにしてください', true); return; }
   store('ace-phcat', UP.cat);
   var todo = UP.list.filter(function (u) { return u.status !== 'done'; }), k = 0, ok = 0, failed = 0, catId = UP.cat;
-  todo.reduce(function (p, u) {
-    return p.then(function () {
+  // 速くするため3枚ずつ同時に送る（サーバーもドライブへの保存は同時に進められる）
+  var queue = todo.slice(), one = function (u) {
+    return Promise.resolve().then(function () {
       u.status = 'uploading'; renderUpList(); busy(true, '写真を保存中 ' + (++k) + '/' + todo.length);
       return loadImg(u.preview).then(function (img) {
         var thumb = makeThumb(img);
         var useOrig = orig && u.file.size <= 7.5 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(u.file.type);
         var main = useOrig ? new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res({ base64: String(r.result).split(',')[1], mime: u.file.type, width: img.naturalWidth, height: img.naturalHeight }); }; r.onerror = rej; r.readAsDataURL(u.file); })
-          : Promise.resolve(Object.assign(encodeImg(img, 2560, 0.9), { mime: 'image/jpeg' }));
+          : Promise.resolve(Object.assign(encodeImg(img, 2048, 0.86), { mime: 'image/jpeg' }));
         return main.then(function (m) {
           return call('uploadPhoto', { requestId: u.requestId, categoryId: catId, date: date, title: title, mime: m.mime, base64: m.base64, thumb: thumb, width: m.width, height: m.height });
         }).then(function (r) {
@@ -4044,7 +4118,9 @@ function runPhotoUpload() {
         });
       }).catch(function (err) { u.status = 'error'; failed++; u.err = err.message; }).then(renderUpList);
     });
-  }, Promise.resolve()).then(function () {
+  };
+  var worker = function () { var u = queue.shift(); return u ? one(u).then(worker) : Promise.resolve(); };
+  Promise.all([worker(), worker(), worker()]).then(function () {
     busy(false);
     if (failed) { toast(ok + '枚保存、' + failed + '枚失敗しました。「保存する」でもう一度送れます（' + (todo.filter(function (u) { return u.err; })[0] || {}).err + '）', true); return; }
     closeSheet();
@@ -4737,12 +4813,29 @@ window.addEventListener('beforeunload', function (e) { if (E && E.images.some(fu
 /* =====================================================================
  * 起動
  * ===================================================================== */
+/* 前回の内容（この端末だけに保存）：開いたらまずこれを出し、裏で最新を読み込む（たくさんの人が使っていても開くのを速く） */
+var SNAP_KEY = 'ace-snap';
+function saveSnap(d) { try { store(SNAP_KEY, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { store(SNAP_KEY, null); } }
+function readSnap() {
+  try {
+    var o = JSON.parse(store(SNAP_KEY) || 'null'), ss = session();
+    if (!o || !o.d || !o.d.me || Date.now() - o.at > 14 * 86400000) return null;
+    if (API && (!ss || String(ss.email || '').toLowerCase() !== String(o.d.me.email || '').toLowerCase())) return null;   // ほかのアカウントの内容は出さない
+    if (o.d.appVersion && o.d.appVersion !== SYNC.version) return null;
+    return o.d;
+  } catch (e) { return null; }
+}
 function load(refresh, opt) {
   opt = opt || {};
   if (refresh && !opt.silent) busy(true, '更新中…');   // 初回はスケルトン表示（全画面の「処理中」は出さない）
-  return call('bootstrap').then(function (d) {
+  var snap = !refresh && !opt.noSnap && !opt.data ? readSnap() : null;
+  if (snap) {   // 前回の内容をすぐ出してから、最新を裏で読み込む
+    return load(false, { fromSnap: true, data: snap }).then(function () { return load(true, { silent: true, quiet: true }); });
+  }
+  return (opt.data ? Promise.resolve(opt.data) : call('bootstrap')).then(function (d) {
     S.me = d.me; S.today = d.today; S.currentFy = d.currentFy; S.fys = d.fiscalYears; S.members = d.members; S.statuses = d.statuses || {};
-    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.activityDay = d.activityDay; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || [];
+    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.activityDay = d.activityDay; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || []; S.entryFormUrl = d.entryFormUrl || '';
+    if (!opt.fromSnap) saveSnap(d);
     if (!refresh) { S.fy = d.currentFy; if (S.me.role === 'pr' && S.view === 'home') S.view = 'photos'; }
     fillFilters();
     var lastUser = store('ace-last-user');
@@ -4849,7 +4942,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.7.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.8.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
