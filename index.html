@@ -329,6 +329,18 @@ body.locked nav.tabs,body.locked #searchBtn,body.locked .savebar{display:none!im
 body.viewer .w-only{display:none!important}
 /* 参加者：食事会の一覧・名簿・記録・予算は出さない（データもサーバーから来ない） */
 body.member nav.tabs button[data-go=history],body.member nav.tabs button[data-go=members],body.member #remainPill,body.member #budgetCard,body.member #owedCard,body.member #recentCard,body.member #todayNote,body.member #quickBox [data-go=entry]{display:none!important}
+.nbadge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;border-radius:9px;background:var(--red);color:#fff;font-size:10.5px;line-height:17px;padding:0 4px;display:none}.nbadge.on{display:block}
+.chlist .chrow{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:11px 2px;border-bottom:.5px solid var(--line);text-align:left;color:var(--ink)}
+.chrow .av{width:42px;height:42px;border-radius:50%;background:var(--pri-soft);color:var(--pri);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;flex-shrink:0}
+.chrow .tx{flex:1;min-width:0}.chrow .tx b{display:block;font-size:16px}.chrow .tx small{display:block;color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrow .rt{text-align:right;font-size:12px;color:var(--sub);flex-shrink:0}.chrow .un{display:inline-block;min-width:20px;height:20px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;line-height:20px;text-align:center;padding:0 5px;margin-top:3px}
+.chhead{display:flex;align-items:center;gap:8px;margin:4px 0 8px}.chhead b{font-size:20px}
+.paybox{background:var(--card);border-radius:14px;padding:10px 12px;margin:6px 0 10px}.paybox .pl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:.5px solid var(--line)}.paybox .pl:first-of-type{border-top:0}
+.chmsgs{display:flex;flex-direction:column;gap:8px;padding:4px 0 96px}
+.chmsgs .ev{font-size:11px;color:var(--sub);display:block}
+.chcompose{position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));z-index:25;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);padding:8px 12px}
+.chcompose .wrap{display:flex;gap:6px;align-items:center;max-width:720px;margin:0 auto}
+body.kb .chcompose{bottom:env(safe-area-inset-bottom)}
 .thread{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:4px 0}
 .msg{max-width:82%;padding:8px 11px;border-radius:14px;background:var(--fill);font-size:14.5px;line-height:1.5;align-self:flex-start}
 .msg.me{align-self:flex-end;background:var(--pri-soft)}.msg small{display:block;color:var(--sub);font-size:11.5px;margin-top:2px}
@@ -378,6 +390,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
     <symbol id="ic-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="ic-yen" viewBox="0 0 24 24"><path d="m6.5 4 5.5 8 5.5-8M12 12v8.5M7.5 13h9M7.5 16.5h9"/></symbol>
     <symbol id="ic-doc" viewBox="0 0 24 24"><path d="M6 2.8h8l4.5 4.5v13.9H6z"/><path d="M14 2.8v4.5h4.5M8.8 12h7M8.8 15.5h7"/></symbol>
+    <symbol id="ic-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10.5H9l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
     <symbol id="ic-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="ic-folder" viewBox="0 0 24 24"><path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5h4.8l2 2.2h8.2A1.5 1.5 0 0 1 21 8.7V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/></symbol>
     <symbol id="ic-store" viewBox="0 0 24 24"><path d="M4 9.5 5.5 4h13L20 9.5a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0 2.7 2.7 0 0 1-5.3 0"/><path d="M5 11.5V20h14v-8.5M10 20v-5h4v5"/></symbol>
@@ -573,6 +586,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
   </section>
 
   <!-- 設定（一覧 → 各ページ） -->
+  <section class="view" id="v-chat"></section>
   <section class="view" id="v-settings"></section>
 </main>
 
@@ -597,6 +611,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
   <button type="button" data-go="history"><svg class="i"><use href="#ic-meal"/></svg>食事会</button>
   <button type="button" data-go="photos"><svg class="i"><use href="#ic-photo"/></svg>写真</button>
   <button type="button" data-go="members"><svg class="i"><use href="#ic-people"/></svg>名簿</button>
+  <button type="button" data-go="chat" style="position:relative"><svg class="i"><use href="#ic-chat"/></svg>チャット<span class="nbadge" id="chatBadge"></span></button>
   <button type="button" data-go="settings"><svg class="i"><use href="#ic-gear"/></svg>設定</button>
 </div></nav>
 
@@ -1251,13 +1266,159 @@ function computeFees_(rec, events, members) {
 <script>
 'use strict';
 /* =====================================================================
+ * 言語（日本語／English）：画面に出る文字を、表示するときに英語に置き換える（設定 › アカウント・最初の設定・ログイン画面で選ぶ）
+ *  ・文字は src/Index.html の日本語のまま書き、ここの対訳（EN_PHRASES）と規則（EN_RULES）で置き換える。訳が無い文は日本語のまま出る
+ *  ・人が入力した文字（名前・店名・チャット・備考など）は訳さない：class="notr" の中は置き換えない
+ *  ・訳を足すときは EN_PHRASES に [日本語, 英語] を足すだけ（長い文から先に置き換える）
+ * ===================================================================== */
+var LANG = (function () { try { return localStorage.getItem('ace-lang') === 'en' ? 'en' : 'ja'; } catch (e) { return 'ja'; } })();
+var EN_PHRASES = [
+  // 下のメニュー・見出し
+  ['ホーム', 'Home'], ['食事会', 'Meals'], ['写真', 'Photos'], ['名簿', 'Members'], ['チャット', 'Chat'], ['設定', 'Settings'], ['その他の申請', 'Other claims'],
+  ['時事英語研究会', 'A.C.E.'], ['会計・写真アプリ', 'Accounts & Photos'], ['アプリ内を検索', 'Search the app'], ['画面切替', 'Navigation'], ['自動同期中', 'Synced'],
+  // ログイン・申請
+  ['Googleでログイン', 'Sign in with Google'], ['使いたいGoogleアカウント（個人のGmailでも可）を選んでください。ブラウザで最初にログインしているアカウントでなくても大丈夫です。', 'Choose the Google account you want to use (a personal Gmail is fine). It does not have to be the account you are signed in to in your browser.'],
+  ['初めての人は、ログインのあと「アクセス申請」をして、管理者の承認を待ちます。パスワードはこのアプリには保存されません。', 'If this is your first time, send an access request after signing in and wait for an admin to approve it. This app never stores your password.'],
+  ['プライバシーポリシー', 'Privacy policy'], ['ログイン中…', 'Signing in…'], ['ログインをやめました', 'Sign-in cancelled'], ['ログインの確認に失敗しました。もう一度お試しください', 'Could not verify your sign-in. Please try again'],
+  ['ログインが切れました。もう一度「Googleでログイン」してください', 'Your session has expired. Please sign in with Google again'],
+  ['でログイン中', ' (signed in)'], ['アクセス申請', 'Access request'],
+  ['このアプリはサークルのメンバーだけが使えます。名前を入れて申請すると、管理者が承認したあとに使えるようになります（会計データは承認されるまで表示されません）。', 'This app is for club members only. Enter your name and send a request; you can use the app once an admin approves it (no accounting data is shown until then).'],
+  ['ひとこと（任意）', 'Message (optional)'], ['段階', 'Role'], ['参加者', 'Member'], ['幹部', 'Officer'], ['管理者', 'Admin'], ['広報', 'PR'], ['閲覧のみ', 'View only'],
+  ['参加者：写真と、自分が参加した食事会の自分の支払いだけ見られます。', 'Member: you can see photos and your own payments for meals you joined.'],
+  ['幹部：食事会の記録・金額・予算を扱います（管理者が確かめて承認します）。', 'Officer: records meals, amounts and the budget (an admin checks before approving).'],
+  ['申請する', 'Send request'], ['申請しました', 'Request sent'], ['承認待ちです', 'Waiting for approval'],
+  ['さんの申請を受け付けました', ', your request has been received'], ['管理者が承認すると、この画面を開き直すだけで使えるようになります。', 'Once an admin approves it, just reopen this page to start using the app.'],
+  ['利用できません', 'Not available'], ['利用が停止されています', 'Your access has been suspended'], ['招待の期限切れ', 'Invitation expired'],
+  ['このアカウントの申請は承認されませんでした。心当たりがない場合は、サークルの会計担当に直接連絡してください。', 'This request was not approved. If this is unexpected, please contact the club treasurer directly.'],
+  ['このアカウントは管理者によって利用が停止されています。', 'This account has been suspended by an admin.'],
+  ['別のアカウントでログイン', 'Sign in with another account'], ['別のアカウントで開く', 'Open with another account'], ['別のアカウントに切り替え', 'Switch account'], ['ログアウト', 'Sign out'], ['再読み込み', 'Reload'],
+  ['別のGoogleアカウントで開いても同じ画面になるときは、Chrome／Safari で使わないGoogleアカウントからログアウトしてから開き直してください。', 'If another Google account still shows this screen, sign out of the unused Google account in Chrome/Safari and reopen.'],
+  ['名前を入力してください', 'Please enter your name'], ['例：時事 太郎', 'e.g. Taro Jiji'], ['例：2年の会計補佐です', 'e.g. 2nd-year assistant treasurer'],
+  // 最初の設定
+  ['はじめての設定', 'Getting started'], ['名簿の自分を選ぶ', 'Choose yourself from the member list'], ['名簿の自分', 'Me in the member list'], ['言語', 'Language'],
+  ['通知（メール）', 'Notifications (email)'], ['メールで知らせる', 'Email me'], ['知らせない', 'No emails'],
+  ['チャットの新しいメッセージ・確認申請・支払いがまだのお知らせを、メールで受け取ります。', 'Get emails for new chat messages, payment requests and unpaid reminders.'],
+  ['あとで', 'Later'], ['はじめる', 'Start'], ['名簿にいない場合は、管理者に追加を頼んでください。', 'If you are not on the list, ask an admin to add you.'],
+  // ホーム・支払い
+  ['あと使える金額', 'Remaining budget'], ['今年度の助成金残額', 'Remaining subsidy this year'], ['残り', 'Left'], ['写真を追加', 'Add photos'], ['食事会を記録', 'Record a meal'],
+  ['支払いがまだ（未送信）', 'Unpaid (not sent)'], ['払ったら「払いました」で確認申請を送ってください。', 'After paying, tap “I paid” to send a request.'],
+  ['自分が払う分', 'You owe'], ['自分が受け取る分', 'You receive'], ['自分が渡す分（各自払いの助成分）', 'You hand out (subsidy, split bills)'],
+  ['確認申請済み・確認待ち', 'request sent · waiting'], ['で確認申請済み・確認待ち', ' request sent · waiting'], ['確認申請済み', 'Request sent'], ['確認申請あり', 'Request received'], ['確認申請', 'Payment request'],
+  ['払いました（確認申請）', 'I paid (send request)'], ['払いました', 'I paid'], ['受け取りました（確認済み）', 'Received (confirmed)'], ['受け取りました', 'Received'], ['確認済み（受け取り済み）', 'Confirmed (received)'],
+  ['確認を取り消しました', 'Confirmation undone'], ['確認申請を取り消しました', 'Request cancelled'], ['申請を取り消す', 'Cancel request'], ['申請はまだ', 'No request yet'],
+  ['PayPayで払う', 'Pay with PayPay'], ['PayPayで送る', 'Send with PayPay'], ['口座をコピー', 'Copy bank account'], ['口座をコピーしました', 'Bank account copied'], ['口座：', 'Bank: '],
+  ['やりとり', 'Messages'], ['全員確認', 'Confirm all'], ['編集', 'Edit'], ['確認待ち', 'Waiting'], ['取り消す', 'Cancel'],
+  ['名前をタップして確認（黄色＝確認申請あり。タップでやりとりを開いて「受け取りました」）。点線＝まだ申請していない人。', 'Tap a name to confirm (yellow = request received; tap to open the chat and tap “Received”). Dotted = no request yet.'],
+  ['新しいメッセージ', 'New messages'], ['自分の名前を選んでください', 'Choose your name'], ['名簿の自分を選ぶと、自分の支払いをアプリで報告・確認できます', 'Choose yourself from the list to report and confirm your payments in the app'],
+  ['選ぶ', 'Choose'], ['最近の写真', 'Recent photos'], ['すべて', 'All'],
+  ['支払いを報告', 'Report payment'], ['払った方法', 'How you paid'], ['現金', 'Cash'], ['その他', 'Other'], ['スクショ・現金の写真（任意）', 'Screenshot / photo of cash (optional)'], ['画像を選ぶ', 'Choose image'], ['選択済み：', 'Selected: '],
+  ['報告すると、支払人のアプリに「確認待ち」と表示されます。LINEで送る必要はありません。', 'Once reported, the payer sees “Waiting” in the app. No need to send it on LINE.'],
+  ['やめる', 'Cancel'], ['報告する', 'Report'], ['支払いを報告しました', 'Payment reported'], ['報告を取り消しますか？', 'Cancel your report?'], ['支払いの報告を取り消して「未払い」に戻します。', 'Your report will be cancelled and marked unpaid again.'], ['報告を取り消しました', 'Report cancelled'],
+  ['で払いました', ' paid'], ['人の支払いを確認しました', ' payments confirmed'], ['人に助成分を渡したことを確認しました', ' subsidy handouts confirmed'],
+  // チャット
+  ['先に自分の名前を選んでください', 'Choose your name first'], ['自分の名前を選ぶ', 'Choose my name'],
+  ['名簿の自分を選ぶと、会員どうしでチャットができ、支払いの確認申請・PayPay・口座の確認もここでできます。', 'Choose yourself from the list to chat with members and handle payment requests, PayPay and bank details here.'],
+  ['新しいチャット', 'New chat'], ['会員どうしの1対1のチャットです（見られるのはその2人だけ）。支払いの確認申請・PayPay・口座の確認・「受け取りました」もここでできます。', 'One-to-one chats between members (only the two of you can see them). You can also send payment requests, use PayPay, check bank details and tap “Received” here.'],
+  ['まだチャットはありません。右上の「＋」から始められます。食事会で支払う分・受け取る分がある相手は、自動でここに出ます。', 'No chats yet. Start one with “+” at the top right. People you owe or who owe you appear here automatically.'],
+  ['まだメッセージはありません', 'No messages yet'], ['まだやりとりはありません。送金のスクショや現金の写真を送って「払いました」を押すと、確認申請になります。', 'No messages yet. Send a screenshot or photo of cash and tap “I paid” to send a request.'],
+  ['さんとの支払い', ' — payments'], ['を払う', ' to pay'], ['を受け取る', ' to receive'], ['払う', 'Owe'], ['受け取る', 'Receive'], ['まだ', 'Not yet'], ['自分：', 'You: '], ['自分・', 'You · '], ['自分', 'You'], ['画像を見る', 'View image'], ['画像', 'Image'],
+  ['さんは PayPay・口座をまだ登録していません。チャットで聞いてください。', ' has not added PayPay or a bank account yet. Ask in the chat.'],
+  ['さんにメッセージ', ' — message'], ['メッセージ', 'Message'], ['送る', 'Send'], ['画像を選びました（「送る」で送信）', 'Image selected (tap Send)'], ['送れませんでした：', 'Could not send: '], ['だれとチャットする？', 'Chat with whom?'],
+  ['への支払い', ' — payment'], ['さんの支払い', ' — payment'],
+  // 写真
+  ['アルバム', 'Albums'], ['最近追加', 'Recently added'], ['タップで表示・保存', 'Tap to view / save'], ['ドライブで開く', 'Open in Drive'], ['カテゴリを整理', 'Manage categories'],
+  ['イベント・定期活動・食事会・BeReal などの写真をカテゴリ別にサークルのドライブへ保存。選んで「端末に保存」でSNS用にすぐ取り出せます。', 'Save photos of events, meetings, meals, BeReal and more to the club Drive by category. Select and tap “Save to device” to share on social media.'],
+  ['まだ写真がありません。右上の「＋」から保存できます。', 'No photos yet. Add some with “+” at the top right.'], ['カテゴリ', 'Category'], ['日付', 'Date'], ['日付を設定しない（いつの写真か分からない・まとめて保存したいとき）', 'No date (unknown date or saving a batch)'],
+  ['タイトル（任意）', 'Title (optional)'], ['例：ハロウィン、新歓BBQ', 'e.g. Halloween, welcome BBQ'], ['同じカテゴリ・日付・タイトルの写真は1つのアルバムにまとまります。', 'Photos with the same category, date and title go into one album.'],
+  ['写真を選ぶ（複数まとめてOK）', 'Choose photos (several at once is fine)'], ['写真をここにドラッグ＆ドロップ', 'Drag & drop photos here'], ['元の画質のまま保存（容量が大きくなります）', 'Keep original quality (larger files)'],
+  ['保存する', 'Save'], ['を保存する', ' — save'], ['写真を保存中', 'Saving photos'], ['をドライブに保存しました', ' saved to Drive'], ['保存済', 'Saved'], ['送信中', 'Sending'], ['失敗', 'Failed'],
+  ['日付なし', 'No date'], ['アルバム一覧', 'All albums'], ['選択をやめる', 'Done'], ['選択', 'Select'], ['すべて外す', 'Deselect all'], ['すべて選ぶ', 'Select all'], ['端末に保存', 'Save to device'], ['保存・共有', 'Save / share'],
+  ['写真をタップして選び、下の「端末に保存」でSNS用に取り出せます', 'Tap photos to select them, then “Save to device” below to share'], ['画像を読み込み中…', 'Loading image…'], ['を選択中', ' selected'],
+  ['日付を選ぶか「日付を設定しない」をオンにしてください', 'Choose a date or turn on “No date”'], ['新しいカテゴリ（例：合宿）', 'New category (e.g. camp)'], ['写真アルバムはまだ用意されていません。', 'The photo album is not set up yet.'],
+  ['（クリックでも選べます）', '(or click to choose)'], ['離すと追加します', 'Release to add'], ['画像のファイルではありません', 'Not an image file'], ['削除', 'Delete'],
+  // 設定・アカウント
+  ['アカウント・自分の名前', 'Account & my name'], ['計算ルール', 'Calculation rules'], ['自分の名前・PayPay', 'My name & PayPay'],
+  ['名簿の自分を選ぶと、ホームに「自分が払う分」「自分が受け取る分」が出て、支払いをアプリで報告・確認できます。', 'Choose yourself from the list to see “You owe” / “You receive” on Home and handle payments in the app.'],
+  ['PayPayの受け取りリンク（任意）', 'PayPay receive link (optional)'], ['PayPayアプリで作った自分の受け取り用リンク（URL）を貼ると、自分が支払人のとき、参加者のアプリに「PayPayで払う」ボタンが出ます。', 'Paste your PayPay receive link (URL). When you are the payer, members see a “Pay with PayPay” button.'],
+  ['受け取り用の口座（任意）', 'Bank account for receiving (optional)'], ['入れておくと、自分が支払人のとき、参加者のアプリに口座と「コピー」ボタンが出ます。', 'When you are the payer, members see your account with a “Copy” button.'],
+  ['例：〇〇銀行 日吉支店 普通 1234567 ジジ タロウ', 'e.g. XX Bank Hiyoshi branch, ordinary 1234567, JIJI TARO'],
+  ['デフォルトの支払人（食事会を記録するとき最初から選ぶ人）', 'Default payer (pre-selected when recording a meal)'], ['なし（毎回選ぶ）', 'None (choose each time)'], ['各自', 'Split'],
+  ['あなたのアカウントだけの設定です（ほかの人の記録画面は変わりません）。記録ごとに変えることもできます。', 'This only applies to your account. You can change it for each record.'],
+  ['通知', 'Notifications'], ['オン', 'On'], ['オフ', 'Off'], ['日本語', '日本語'], ['保存', 'Save'], ['保存しました', 'Saved'], ['保存できませんでした：', 'Could not save: '], ['未設定', 'Not set'],
+  ['紐付けを外す', 'Unlink'], ['紐付けを保存しました', 'Linked'], ['紐付けを外しました', 'Unlinked'], ['名前で検索', 'Search by name'], ['（登録済み）', '(taken)'],
+  ['名簿の自分の名前をタップしてください。名簿にいない場合は、先に名簿タブで追加します。', 'Tap your name in the list. If you are not listed, add yourself in the Members tab first.'],
+  ['見つかりません。名簿タブで追加してください', 'Not found. Add it in the Members tab'],
+  ['食事会会計・写真アルバム', 'meal accounts & photo album'], ['バージョン', 'version'],
+  // 共通
+  ['閉じる', 'Close'], ['戻る', 'Back'], ['決定', 'OK'], ['追加', 'Add'], ['コピー', 'Copy'], ['コピーしました', 'Copied'], ['コピーしてください', 'Please copy'], ['元に戻す', 'Undo'], ['元に戻しました', 'Undone'], ['元に戻しています…', 'Undoing…'], ['元に戻せませんでした：', 'Could not undo: '],
+  ['処理中…', 'Working…'], ['更新中…', 'Updating…'], ['最新の状態にしました', 'Up to date'], ['ほかの端末の変更を反映しました', 'Updated with changes from other devices'], ['送信中…', 'Sending…'], ['削除しました', 'Deleted'], ['開き直す', 'Reload'],
+  ['新しいバージョンが公開されました。開き直すと反映されます（入力中の内容は下書きに残ります）', 'A new version is available. Reload to update (your draft is kept)'],
+  ['通信に失敗しました。電波の良い場所でもう一度お試しください（入力内容は残っています）', 'Connection failed. Please try again with a better signal (your input is kept)'], ['通信に失敗しました。もう一度お試しください', 'Connection failed. Please try again'], ['エラーが発生しました', 'An error occurred'],
+  ['しばらくしてから開き直してください', 'Please reopen in a moment'], ['今日', 'Today'], ['理由', 'Reason'], ['備考', 'Notes'], ['名前', 'Name'],
+  // 食事会（幹部）
+  ['記録を編集', 'Edit record'], ['記録の編集中', 'Editing a record'], ['記録の途中', 'Record in progress'], ['続きを入力', 'Continue'], ['入力中', 'In progress'], ['記録する', 'Record'],
+  ['今日は食事会の記録日です。まだ記録がありません。', 'Today is a meal day. Nothing has been recorded yet.'], ['前回と同じ', 'Same as last time'], ['支払人', 'Payer'], ['店名・金額', 'Restaurant & amount'],
+  ['領収書', 'Receipt'], ['撮る', 'Camera'], ['助成金', 'Subsidy'], ['今回の助成金', 'Subsidy this time'], ['あとででOK', 'Optional'], ['食事会の写真', 'Meal photos'], ['精算・支払いの確認', 'Settlement & payments'],
+  ['立替完了', 'Reimbursed'], ['立替未完了', 'Not reimbursed'], ['タップで完了', 'tap to complete'], ['会計チェック', 'Audit'], ['次にすること', 'Next step'], ['名簿にない人を追加（体験者など）', 'Add someone not on the list (guests, etc.)'],
+  ['名前で絞り込み', 'Filter by name'], ['店名・参加者で検索', 'Search restaurants and members'], ['条件で絞る', 'Filter'], ['全期間', 'All months'], ['新歓', 'Welcome'], ['定活', 'Regular'], ['新入生', 'Freshman']
+];
+var EN_WD = { '日': 'Sun', '月': 'Mon', '火': 'Tue', '水': 'Wed', '木': 'Thu', '金': 'Fri', '土': 'Sat' };
+var EN_MON = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var EN_RULES = [
+  [/[（(]([日月火水木金土])[）)]/g, function (m, d) { return ' (' + EN_WD[d] + ')'; }],
+  [/(\d{4})年度/g, 'FY$1'], [/(\d{4})年(\d{1,2})月/g, function (m, y, mo) { return EN_MON[+mo] + ' ' + y; }], [/(\d{1,2})月(?![\d日])/g, function (m, mo) { return +mo >= 1 && +mo <= 12 ? EN_MON[+mo] : m; }],
+  [/([\d,]+)円/g, '¥$1'], [/(\d+)人/g, function (m, n) { return n + (n === '1' ? ' person' : ' people'); }], [/(\d+)件/g, function (m, n) { return n + (n === '1' ? ' item' : ' items'); }],
+  [/(\d+)枚/g, function (m, n) { return n + (n === '1' ? ' photo' : ' photos'); }], [/(\d+)回/g, '$1×'],
+  [/(\S+?)さんへ/g, 'to $1'], [/(\S+?)さんから/g, 'from $1'], [/さん/g, ''],
+  [/（/g, ' ('], [/）/g, ')'], [/「/g, '“'], [/」/g, '”'], [/、/g, ', '], [/。/g, '. '], [/：/g, ': '], [/！/g, '!'], [/？/g, '?'], [/・/g, ' · '], [/＋/g, '+'], [/〜/g, '–'], [/　/g, ' ']
+];
+// 2文字以下の言葉（「今日」「まだ」など）は、その言葉だけのときに訳す（名前の中の文字を置き換えないように）
+var EN_EXACT = {};
+EN_PHRASES = EN_PHRASES.filter(function (p) { if (p[0].length <= 2) { EN_EXACT[p[0]] = p[1]; return false; } return true; });
+EN_PHRASES.sort(function (a, b) { return b[0].length - a[0].length; });
+var JA_RX = /[぀-ヿ㐀-鿿！-～]/;
+function trText(t) {
+  if (LANG !== 'en' || !t || !JA_RX.test(t)) return t;
+  var tt = t.trim();
+  if (EN_EXACT[tt] !== undefined) return t.replace(tt, EN_EXACT[tt]);
+  var out = t;
+  for (var i = 0; i < EN_PHRASES.length; i++) if (out.indexOf(EN_PHRASES[i][0]) >= 0) out = out.split(EN_PHRASES[i][0]).join(EN_PHRASES[i][1]);
+  for (var j = 0; j < EN_RULES.length; j++) out = out.replace(EN_RULES[j][0], EN_RULES[j][1]);
+  return out.replace(/ {2,}/g, ' ').replace(/^ (?=\S)/, t.charAt(0) === ' ' ? ' ' : '');
+}
+function trSkip(el) { return !el || (el.closest && el.closest('.notr,[translate=no],script,style,textarea,[contenteditable]')); }
+function trNode(root) {
+  if (LANG !== 'en' || !root) return;
+  if (root.nodeType === 3) { if (!trSkip(root.parentNode) && root.__tr !== root.nodeValue) { var v = trText(root.nodeValue); root.__tr = v; if (v !== root.nodeValue) root.nodeValue = v; } return; }
+  if (root.nodeType !== 1 || trSkip(root)) return;
+  ['placeholder', 'aria-label', 'title'].forEach(function (a) { var v = root.getAttribute && root.getAttribute(a); if (v && JA_RX.test(v)) root.setAttribute(a, trText(v)); });
+  var w = document.createTreeWalker(root, 5, null), n;   // 要素と文字
+  while ((n = w.nextNode())) {
+    if (n.nodeType === 1) { if (trSkip(n)) continue; ['placeholder', 'aria-label', 'title'].forEach(function (a) { var v = n.getAttribute(a); if (v && JA_RX.test(v)) n.setAttribute(a, trText(v)); }); continue; }
+    if (n.__tr === n.nodeValue || !JA_RX.test(n.nodeValue) || trSkip(n.parentNode)) continue;
+    var tv = trText(n.nodeValue); n.__tr = tv; if (tv !== n.nodeValue) n.nodeValue = tv;
+  }
+}
+function setLang(l) { LANG = l === 'en' ? 'en' : 'ja'; try { localStorage.setItem('ace-lang', LANG); } catch (e) {} document.documentElement.lang = LANG; }
+if (LANG === 'en') {
+  document.documentElement.lang = 'en';
+  trNode(document.body); document.title = 'A.C.E. Accounts & Photos';
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) {
+      if (m.type === 'characterData') trNode(m.target);
+      else m.addedNodes.forEach(function (n) { trNode(n); });
+    });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+/* =====================================================================
  * 状態
  * ===================================================================== */
 var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '3.0.0';
+var APP_VERSION_UI = '3.2.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
 function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
@@ -1359,8 +1520,10 @@ function showLogin(msg) {
     '<div class="brand" style="margin:0">時事英語研究会</div><h2 style="justify-content:center;font-size:22px;margin:6px 0 14px">会計・写真アプリ</h2>' +
     (msg ? '<div class="notice err" style="text-align:left">' + esc(msg) + '</div>' : '') +
     '<button type="button" class="gbtn" id="gLogin"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.4 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Googleでログイン</button>' +
-    '<div class="hint" style="text-align:left;margin-top:14px">使いたいGoogleアカウント（個人のGmailでも可）を選んでください。ブラウザで最初にログインしているアカウントでなくても大丈夫です。<br>初めての人は、ログインのあと「アクセス申請」をして、管理者の承認を待ちます。パスワードはこのアプリには保存されません。<br><a href="privacy.html">プライバシーポリシー</a></div></div>';
+    '<div class="hint" style="text-align:left;margin-top:14px">使いたいGoogleアカウント（個人のGmailでも可）を選んでください。ブラウザで最初にログインしているアカウントでなくても大丈夫です。<br>初めての人は、ログインのあと「アクセス申請」をして、管理者の承認を待ちます。パスワードはこのアプリには保存されません。<br><a href="privacy.html">プライバシーポリシー</a></div>' +
+    '<div style="margin-top:14px"><button type="button" class="link" id="langSw" translate="no">' + (LANG === 'en' ? '日本語で表示' : 'Show in English') + '</button></div></div>';
   $('gLogin').onclick = function () { startLogin(); };
+  $('langSw').onclick = function () { setLang(LANG === 'en' ? 'ja' : 'en'); location.reload(); };
 }
 /** ログアウト：この端末のログインと下書きを消す。switchAccount=true なら続けてアカウント選択へ */
 function logout(switchAccount) {
@@ -2600,7 +2763,10 @@ function openExpense(id) {
 function histPaid(eid, mid) {
   var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
   var a = e.attendees.filter(function (x) { return x.id === mid; })[0]; if (!a) return;
-  if ((a.report || (a.msgs || []).length) && !a.paid) { openThread(eid, mid); return; }
+  if ((a.report || (a.msgs || []).length) && !a.paid) {
+    if (S.me.memberId && reimbTargets(e).indexOf(S.me.memberId) >= 0 && S.view === 'home') { CH.with = mid; go('chat'); return; }   // 自分が受け取る人なら、その人とのチャットで確認
+    openThread(eid, mid); return;
+  }
   setPaid(eid, mid, !a.paid);
 }
 /* 支払いの確認（支払人・会計担当）：押した瞬間に画面を変え、保存は裏で行う。
@@ -2643,7 +2809,7 @@ function paidAll(eid) {
   var rows = unpaidOf(e); if (!rows.length) return;
   setPaid(eid, rows.map(function (a) { return a.id; }), true, { undo: rows.length + (eachAdv(e) ? '人に助成分を渡したことを確認しました' : '人の支払いを確認しました') });
 }
-function refreshPayViews() { if (S.view === 'history') renderHistory(); if (S.view === 'home') { renderPayCards(); renderOwed(); } }
+function refreshPayViews() { if (S.view === 'history') renderHistory(); if (S.view === 'home') { renderPayCards(); renderOwed(); } if (S.view === 'chat') renderChat(); renderChatBadge(); }
 /** 立替の完了・未完了を切り替える：画面をすぐ変え、保存は裏で（失敗したら元に戻して知らせる） */
 function reimb(eid, flag) {
   var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
@@ -3327,6 +3493,8 @@ function renderAccount() {
     (isMember() ? '' : '<label class="f" for="profPayer">デフォルトの支払人（食事会を記録するとき最初から選ぶ人）</label><select id="profPayer" class="in"><option value="">なし（毎回選ぶ）</option><option value="' + EACH + '"' + (S.me.defaultPayerId === EACH ? ' selected' : '') + '>各自</option>' +
     sortedMembers(liveMembers().filter(function (m) { return m.active || m.id === S.me.defaultPayerId; })).map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === S.me.defaultPayerId ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select>' +
     '<div class="hint">あなたのアカウントだけの設定です（ほかの人の記録画面は変わりません）。記録ごとに変えることもできます。</div>') +
+    '<label class="f" for="profLang">言語 / Language</label><select id="profLang" class="in"><option value="ja"' + (LANG === 'ja' ? ' selected' : '') + '>日本語</option><option value="en"' + (LANG === 'en' ? ' selected' : '') + '>English</option></select>' +
+    '<label class="switch" style="margin-top:10px"><input type="checkbox" id="profNotify"' + (S.me.notify !== 'off' ? ' checked' : '') + '> 通知（メール）：チャットの新しいメッセージ・確認申請・支払いがまだのお知らせを、メールで受け取ります。</label>' +
     '<button type="button" class="btn full" id="profSave">保存</button>';
 }
 function renderFolderCard() {
@@ -4358,7 +4526,7 @@ function openThread(eid, mid) {
   var link = payLinkOf(e), bank = payBankOf(e), amt = Number((reimbTargets(e).length && (e.payerIds || [])[0] === EACH ? a.subsidyShare : a.burden) || 0);
   var bubble = function (m) {
     var mine = (m.side === 'self') === self, cls = m.kind === 'confirm' ? 'msg ok' : m.kind === 'report' ? 'msg rq' : m.kind === 'cancel' || m.kind === 'unconfirm' ? 'msg sys' : 'msg' + (mine ? ' me' : '');
-    return '<div class="' + cls + '">' + esc(m.text || '') + (m.fileId ? '<br><button type="button" class="link" data-img="' + esc(m.fileId) + '" style="font-size:13px">画像を見る</button>' : '') +
+    return '<div class="' + cls + '">' + (m.kind === 'msg' ? '<span class="notr">' + esc(m.text || '') + '</span>' : esc(m.text || '')) + (m.fileId ? '<br><button type="button" class="link" data-img="' + esc(m.fileId) + '" style="font-size:13px">画像を見る</button>' : '') +
       '<small>' + esc(m.name || '') + '・' + esc(String(m.at || '').slice(5, 16).replace('-', '/')) + '</small></div>';
   };
   openSheet('<h3>' + (self ? esc(payerLabel(e)) + 'への支払い' : esc(a.name) + 'さんの支払い') + '</h3><div class="muted">' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</div>' +
@@ -4391,6 +4559,134 @@ function openThread(eid, mid) {
   $('thSend').onclick = send;
   $('thText').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); send(); } });
 }
+/* =====================================================================
+ * チャット（メニューの「チャット」）：会員同士の1対1の会話。その2人の間の支払い（払う分・受け取る分）も会話の中で
+ *  確認申請・PayPayで払う・口座のコピー・「受け取りました」ができる。会話を見られるのはその2人だけ（サーバーで確かめる）
+ * ===================================================================== */
+var CH = { with: '' };
+var CHREAD_KEY = 'ace-chatread';
+function chRead() { try { return JSON.parse(store(CHREAD_KEY) || '{}'); } catch (e) { return {}; } }
+function chMarkRead(mid, at) { var r = chRead(); if (!at || (r[mid] || '') >= at) return; r[mid] = at; store(CHREAD_KEY, JSON.stringify(r)); }
+/** 2人の間の支払い：owe＝自分が相手に払う分、recv＝相手が自分に払う分（どちらも未確認のもの） */
+function chMoney(other) {
+  var me = S.me && S.me.memberId, owe = [], recv = [];
+  if (!me) return { owe: owe, recv: recv };
+  liveEvents().forEach(function (e) {
+    var tg = reimbTargets(e); if (tg.length !== 1 || eachAdv(e)) return;
+    (e.attendees || []).forEach(function (a) {
+      if (a.paid || Number(a.burden || 0) <= 0 || isPayerOf(e, a.id)) return;
+      if (tg[0] === other && a.id === me) owe.push({ e: e, a: a });
+      if (tg[0] === me && a.id === other) recv.push({ e: e, a: a });
+    });
+  });
+  return { owe: owe, recv: recv };
+}
+/** 会話の中身：Messages のメッセージ＋支払いのやりとり（確認申請・受け取りました）を時刻順に */
+function chItems(other) {
+  var me = S.me.memberId, items = [];
+  (S.chats || []).forEach(function (m) { var ps = String(m.pair).split('|'); if (ps.indexOf(me) >= 0 && ps.indexOf(other) >= 0) items.push({ at: m.at, mine: m.from === me, name: m.fromName, text: m.text, fileId: m.fileId, kind: 'msg' }); });
+  liveEvents().forEach(function (e) {
+    var tg = reimbTargets(e); if (tg.length !== 1) return;
+    (e.attendees || []).forEach(function (a) {
+      var rel = (tg[0] === other && a.id === me) || (tg[0] === me && a.id === other); if (!rel) return;
+      (a.msgs || []).forEach(function (m) { items.push({ at: m.at, mine: (m.side === 'self') === (a.id === me), name: m.name, text: m.text, fileId: m.fileId, kind: m.kind, ev: md(e.date) + ' ' + e.restaurant }); });
+    });
+  });
+  return items.sort(function (x, y) { return String(x.at).localeCompare(String(y.at)); });
+}
+function chOthers() {
+  var me = S.me && S.me.memberId, map = {};
+  if (!me) return [];
+  var add = function (id, at) { if (!id || id === me) return; map[id] = map[id] || { id: id, at: '' }; if (at && at > map[id].at) map[id].at = at; };
+  (S.chats || []).forEach(function (m) { String(m.pair).split('|').forEach(function (id) { add(id, m.at); }); });
+  liveEvents().forEach(function (e) {
+    var tg = reimbTargets(e); if (tg.length !== 1) return;
+    (e.attendees || []).forEach(function (a) {
+      if (isPayerOf(e, a.id)) return;
+      var last = ((a.msgs || []).slice(-1)[0] || {}).at || '';
+      if (tg[0] === me && (!a.paid || last)) add(a.id, last);
+      if (a.id === me && (!a.paid || last)) add(tg[0], last);
+    });
+  });
+  return Object.keys(map).map(function (k) { return map[k]; });
+}
+function chUnread(other) { var r = chRead()[other] || ''; return chItems(other).filter(function (i) { return !i.mine && i.at > r; }).length; }
+function renderChatBadge() {
+  var b = $('chatBadge'); if (!b || !S.me) return;
+  var n = S.me.memberId ? chOthers().filter(function (o) { return chUnread(o.id) > 0; }).length : 0;
+  b.textContent = n || ''; b.classList.toggle('on', n > 0);
+}
+function renderChat() {
+  var v = $('v-chat'); if (!v || !S.me) return;
+  if ($('chCompose')) $('chCompose').remove();
+  if (!S.me.memberId) {
+    v.innerHTML = '<div class="lt"><h1>チャット</h1></div><div class="card"><b>先に自分の名前を選んでください</b><div class="hint">名簿の自分を選ぶと、会員どうしでチャットができ、支払いの確認申請・PayPay・口座の確認もここでできます。</div><button type="button" class="btn" id="meLink">自分の名前を選ぶ</button></div>';
+    return;
+  }
+  if (CH.with) { renderChatRoom(CH.with); return; }
+  var list = chOthers().map(function (o) {
+    var m = member(o.id) || { name: '?' }, money = chMoney(o.id), last = chItems(o.id).slice(-1)[0];
+    o.name = m.name; o.owe = money.owe.reduce(function (s2, x) { return s2 + Number(x.a.burden); }, 0); o.recv = money.recv.reduce(function (s2, x) { return s2 + Number(x.a.burden); }, 0);
+    o.last = last; o.un = chUnread(o.id); o.pend = money.recv.filter(function (x) { return x.a.report; }).length;
+    return o;
+  }).sort(function (a, b) { return (b.un - a.un) || ((b.owe + b.recv > 0) - (a.owe + a.recv > 0)) || String(b.at).localeCompare(String(a.at)); });
+  v.innerHTML = '<div class="lt"><h1>チャット</h1><button type="button" class="iconbtn" data-chnew="1" aria-label="新しいチャット">' + ic('plus') + '</button></div>' +
+    '<div class="secfoot" style="margin:0 4px 10px">会員どうしの1対1のチャットです（見られるのはその2人だけ）。支払いの確認申請・PayPay・口座の確認・「受け取りました」もここでできます。</div>' +
+    (list.length ? '<div class="card chlist" style="padding-top:2px;padding-bottom:2px">' + list.map(function (o) {
+      var money = (o.owe ? '<span class="bd warn">払う ' + yen_(o.owe) + '円</span> ' : '') + (o.recv ? '<span class="bd blue">受け取る ' + yen_(o.recv) + '円</span> ' : '') + (o.pend ? '<span class="bd warn">確認申請 ' + o.pend + '</span>' : '');
+      return '<button type="button" class="chrow" data-chatwith="' + esc(o.id) + '"><span class="av">' + esc(String(o.name).slice(0, 1)) + '</span><span class="tx"><b>' + esc(o.name) + '</b>' +
+        '<small>' + (money || esc(o.last ? (o.last.mine ? '自分：' : '') + (o.last.text || (o.last.fileId ? '画像' : '')) : 'まだメッセージはありません')) + '</small></span>' +
+        '<span class="rt">' + (o.last ? esc(String(o.last.at).slice(5, 10).replace('-', '/')) : '') + (o.un ? '<br><span class="un">' + o.un + '</span>' : '') + '</span></button>';
+    }).join('') + '</div>' : '<div class="card muted" style="text-align:center;padding:26px 14px">まだチャットはありません。右上の「＋」から始められます。食事会で支払う分・受け取る分がある相手は、自動でここに出ます。</div>');
+}
+function renderChatRoom(other) {
+  var v = $('v-chat'), m = member(other) || { name: '?' }, money = chMoney(other), items = chItems(other);
+  var prof = profileOfMember(other) || {}, owes = money.owe, recvs = money.recv;
+  var payLines = owes.map(function (x) {
+    var e = x.e, a = x.a;
+    return '<div class="pl"><span class="grow">' + md(e.date) + ' ' + esc(e.restaurant) + '<br><b>' + yen_(a.burden) + '円</b> を払う ' + (a.report ? '<span class="bd warn">確認申請済み</span>' : '<span class="bd gray">まだ</span>') + '</span>' +
+      (a.report ? '<button type="button" class="link" data-unreport="' + esc(e.id) + '" style="font-size:13px">申請を取り消す</button>' : '<button type="button" class="btn sm" data-report="' + esc(e.id) + '">払いました（確認申請）</button>') + '</div>';
+  }).concat(recvs.map(function (x) {
+    var e = x.e, a = x.a;
+    return '<div class="pl"><span class="grow">' + md(e.date) + ' ' + esc(e.restaurant) + '<br><b>' + yen_(a.burden) + '円</b> を受け取る ' + (a.report ? '<span class="bd warn">確認申請あり（' + esc(PAY_LABEL[a.report.method] || '') + '）</span>' : '<span class="bd gray">申請はまだ</span>') + '</span>' +
+      '<button type="button" class="btn sm" data-chpaid="' + esc(e.id) + '" data-cm="' + esc(a.id) + '">' + ic('check') + '受け取りました</button></div>';
+  }));
+  var oweSum = owes.reduce(function (s2, x) { return s2 + Number(x.a.burden); }, 0);
+  v.innerHTML = '<div class="chhead"><button type="button" class="btn sm gray" data-chback="1">' + ic('back') + 'チャット</button><b class="grow">' + esc(m.name) + '</b></div>' +
+    (payLines.length || (oweSum && (prof.paypayUrl || prof.bank)) ? '<div class="paybox"><div class="sechead" style="margin:0 0 4px">' + esc(m.name) + 'さんとの支払い</div>' +
+      (oweSum ? (prof.paypayUrl ? '<a class="btn sec full" target="_blank" rel="noopener" href="' + esc(prof.paypayUrl) + '" style="margin:4px 0">PayPayで送る（' + yen_(oweSum) + '円）↗</a>' : '') +
+        (prof.bank ? '<div class="copyrow"><span class="grow">口座：' + esc(prof.bank) + '</span><button type="button" class="btn sm sec" data-copytxt="' + esc(prof.bank) + '">コピー</button></div>' : '') +
+        (!prof.paypayUrl && !prof.bank ? '<div class="hint" style="margin:2px 0">' + esc(m.name) + 'さんは PayPay・口座をまだ登録していません。チャットで聞いてください。</div>' : '') : '') +
+      payLines.join('') + '</div>' : '') +
+    '<div class="chmsgs" id="chMsgs">' + (items.length ? items.map(function (it) {
+      var cls = it.kind === 'confirm' ? 'msg ok' : it.kind === 'report' ? 'msg rq' : it.kind === 'cancel' || it.kind === 'unconfirm' ? 'msg sys' : 'msg' + (it.mine ? ' me' : '');
+      if (cls === 'msg ok' || cls === 'msg rq') cls += it.mine ? ' me' : '';
+      return '<div class="' + cls + '">' + (it.ev ? '<span class="ev notr">' + esc(it.ev) + '</span>' : '') + (it.kind === 'msg' ? '<span class="notr">' + esc(it.text || '') + '</span>' : esc(it.text || '')) + (it.fileId ? (it.text ? '<br>' : '') + '<button type="button" class="link" data-img="' + esc(it.fileId) + '" style="font-size:13px">画像を見る</button>' : '') +
+        '<small>' + esc(it.mine ? '自分' : it.name || m.name) + '・' + esc(String(it.at || '').slice(5, 16).replace('-', '/')) + '</small></div>';
+    }).join('') : '<div class="msg sys">まだメッセージはありません。</div>') + '</div>';
+  // 入力欄は画面の下に固定（タブの上）
+  var cp = document.createElement('div'); cp.className = 'chcompose'; cp.id = 'chCompose';
+  cp.innerHTML = '<div class="wrap"><input type="text" id="chText" class="grow" maxlength="500" placeholder="' + esc(m.name) + 'さんにメッセージ" autocomplete="off" enterkeyhint="send" data-nofocus="1">' +
+    '<label class="btn sm sec" style="margin:0" aria-label="画像">' + ic('camera') + '<input type="file" id="chFile" accept="image/*" hidden></label><button type="button" class="btn sm" id="chSend">送る</button></div>';
+  document.body.appendChild(cp);
+  var last = items.slice(-1)[0]; if (last) chMarkRead(other, last.at); renderChatBadge();
+  setTimeout(function () { window.scrollTo(0, document.body.scrollHeight); }, 0);
+  $('chMsgs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-img]'); if (b) openImage(b.dataset.img); });
+  var file = null;
+  $('chFile').onchange = function () { file = this.files[0] || null; if (file) toast('画像を選びました（「送る」で送信）'); };
+  var send = function () {
+    var text = $('chText').value.trim(); if (!text && !file) { $('chText').focus(); return; }
+    var f = file; file = null; $('chText').value = '';
+    var tmp = { id: 'tmp-' + uid(), pair: [S.me.memberId, other].sort().join('|'), from: S.me.memberId, fromName: (myMember() || {}).name || '', to: other, text: text + (f ? (text ? '' : '') : ''), fileId: '', at: nowStr(), kind: 'msg' };
+    S.chats.push(tmp); renderChatRoom(other);
+    var up = f ? loadImg(URL.createObjectURL(f)).then(function (img) { var mm = encodeImg(img, 1600, 0.85); return call('uploadImage', { category: 'proof', date: S.today, receiptDate: S.today, restaurant: 'チャット_' + m.name, mime: 'image/jpeg', base64: mm.base64 }); }).then(function (r) { return r.id; }) : Promise.resolve('');
+    up.then(function (fileId) { return call('sendChat', { to: other, text: text, fileId: fileId }); })
+      .then(function (r) { var i = S.chats.indexOf(tmp); if (i >= 0) S.chats[i] = r.message; if (S.view === 'chat' && CH.with === other) renderChatRoom(other); })
+      .catch(function (err) { S.chats = S.chats.filter(function (x) { return x !== tmp; }); if (S.view === 'chat' && CH.with === other) { renderChatRoom(other); $('chText').value = text; } toast('送れませんでした：' + err.message, true); });
+  };
+  $('chSend').onclick = send;
+  $('chText').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); send(); } });
+}
 function payerLabel(e) { return (e.payerIds || [])[0] === EACH ? '各自' : e.payerNames + 'さん'; }
 function payLinkOf(e) {
   var ids = (e.payerIds || []).filter(function (id) { return id !== EACH; });
@@ -4416,7 +4712,7 @@ function renderPayCards() {
         var right = (a.report
           ? '<span class="bd warn">' + esc(PAY_LABEL[a.report.method] || '') + 'で確認申請済み・確認待ち</span><button type="button" class="link" data-unreport="' + esc(e.id) + '" style="font-size:13px">取り消す</button>'
           : (link ? '<a class="btn sm sec" target="_blank" rel="noopener" href="' + esc(link) + '">PayPayで払う ↗</a>' : '') + (bank ? '<button type="button" class="btn sm sec" data-copybank="' + esc(e.id) + '">口座をコピー</button>' : '') + '<button type="button" class="btn sm" data-report="' + esc(e.id) + '">払いました</button>') +
-          '<button type="button" class="btn sm gray" data-thread="' + esc(e.id) + '" data-tm="' + esc(a.id) + '">やりとり' + ((a.msgs || []).length ? ' ' + a.msgs.length : '') + '</button>';
+          (reimbTargets(e).length === 1 ? '<button type="button" class="btn sm gray" data-chatwith="' + esc(reimbTargets(e)[0]) + '">' + ic('chat') + 'チャット</button>' : '<button type="button" class="btn sm gray" data-thread="' + esc(e.id) + '" data-tm="' + esc(a.id) + '">やりとり</button>');
         if (last && last.side === 'payer') right = '<span class="muted" style="font-size:12.5px;width:100%">' + esc(last.name || '') + '：' + esc(last.text).slice(0, 40) + '</span>' + right;
         return '<div class="due"><span class="l"><b>' + esc(payerLabel(e)) + 'へ</b><small>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</small></span><span class="amt">' + yen_(a.burden) + '円</span></div>' +
           '<div class="due" style="padding-top:0;border-bottom-width:' + (d === dues[dues.length - 1] ? '0' : '.5px') + '"><span class="l"></span><span class="acts">' + right + '</span></div>';
@@ -4441,6 +4737,8 @@ function renderPayCards() {
     html += '<div class="sechead">自分が渡す分（各自払いの助成分）</div><div class="card" style="margin-top:0">' +
       '<div class="hint" style="margin-top:0">助成金の立替者として、その場で助成分を渡した人をタップ（緑＝渡した）。全員分の助成金は、あとで会の口座から受け取ります（立替完了）。</div>' + colRows(gives) + '</div>';
   }
+  var nChat = S.me.memberId ? chOthers().filter(function (o) { return chUnread(o.id) > 0; }).length : 0;
+  if (nChat) html = '<div class="notice info" style="display:flex;align-items:center;gap:8px;margin-top:10px"><span class="grow">新しいメッセージ（' + nChat + '人）</span><button type="button" class="btn sm" data-go="chat">' + ic('chat') + 'チャット</button></div>' + html;
   var nImp = S.me.role === 'viewer' ? 0 : liveEvents().filter(function (e) { return e.importStatus === 'unchecked'; }).length;
   if (nImp) html += '<div class="notice" style="display:flex;align-items:center;gap:8px"><span class="grow">読み込んだ記録が ' + nImp + '件 未チェックです</span><button type="button" class="btn sm" data-impgo="1">見る</button></div>';
   var pe = (S.expenses || []).filter(function (x) { return x.status === 'pending'; }).length;
@@ -4483,6 +4781,8 @@ function saveProfileUI(input) {
   var apply = function (pf) {
     if (!self) return;
     S.me.memberId = pf.memberId || ''; S.me.paypayUrl = pf.paypayUrl || ''; S.me.defaultPayerId = pf.defaultPayerId || '';
+    if (pf.bank !== undefined) S.me.bank = pf.bank || '';
+    if (pf.lang !== undefined) S.me.lang = pf.lang || ''; if (pf.notify !== undefined) S.me.notify = pf.notify || '';
     if (E && !E.id && !E.sel.length) E.payers = S.me.defaultPayerId ? [S.me.defaultPayerId] : [];
   };
   var redraw = function () { if (S.view === 'settings') renderSettings(); if (S.view === 'home') renderBudget(); };
@@ -4491,6 +4791,8 @@ function saveProfileUI(input) {
   toast(!self ? '紐付けを保存しました' : mid === '' ? '紐付けを外しました' : m ? '「' + m.name + '」として登録しました' : '保存しました');
   return call('saveProfile', input).then(function (r) {
     S.profiles = r.profiles; apply(r.profile); redraw();
+    // 自分の名前が変わったら、参加者の食事会・チャットはその名前のものに取り直す
+    if (self && mid !== undefined && (isMember() || S.view === 'chat')) load(true, { silent: true, quiet: true });
   }).catch(function (err) {
     S.profiles = oldProfiles; if (self) apply(oldMe); redraw();
     toast('保存できませんでした：' + err.message, true);
@@ -4659,6 +4961,8 @@ function go(v) {
   if (v === 'photos') renderPhotos(); else renderPhotoBar();
   document.body.classList.toggle('wide', v === 'photos');
   if (v === 'settings') renderSettings();
+  if (v === 'chat') renderChat(); else if ($('chCompose')) $('chCompose').remove();
+  renderChatBadge();
   renderSaveBar(v === 'entry' ? tryCalc() : null);
   if (v !== 'entry') window.scrollTo(0, 0);
   setHeader();
@@ -4688,13 +4992,18 @@ document.addEventListener('click', function (e) {
   var d = t.dataset;
   if (d.go) {
     if (t.closest('nav.tabs') && d.go === 'home' && S.view !== 'entry' && S.view !== 'home' && entryInProgress()) { go('entry'); toast('記録の続きです（もう一度ホームを押すとホームへ）'); return; }
-    if (t.closest('nav.tabs')) { if (d.go === 'settings') S.setPage = ''; if (d.go === 'photos' && S.view === 'photos') { PH.album = ''; PH.select = false; PH.sel = {}; } }
+    if (t.closest('nav.tabs')) { if (d.go === 'chat') CH.with = ''; if (d.go === 'settings') S.setPage = ''; if (d.go === 'photos' && S.view === 'photos') { PH.album = ''; PH.select = false; PH.sel = {}; } }
     go(d.go); return;
   }
   if (d.setpage) { openSetPage(d.setpage); return; }
   if (d.gs !== undefined) { var fn = GS.acts[Number(d.gs)]; closeSheet(); if (fn) setTimeout(fn, 10); return; }
   if (d.report) { openReport(d.report); return; }
   if (d.thread) { openThread(d.thread, d.tm); return; }
+  if (d.chatwith) { CH.with = d.chatwith; go('chat'); return; }
+  if (d.chback) { CH.with = ''; renderChat(); window.scrollTo(0, 0); return; }
+  if (d.chnew) { pickMember('だれとチャットする？', '', function (mid) { if (mid && mid !== S.me.memberId) { CH.with = mid; renderChat(); } }); return; }
+  if (d.chpaid) { setPaid(d.chpaid, d.cm, true); return; }
+  if (d.copytxt) { copyText(d.copytxt, 'コピーしました'); return; }
   if (d.copybank) { var eb = S.events.filter(function (x) { return x.id === d.copybank; })[0]; if (eb) copyText(payBankOf(eb), '口座をコピーしました'); return; }
   if (d.unreport) { unreport(d.unreport); return; }
   if (d.evphoto) { openEvPhoto(d.evphoto); return; }
@@ -4799,7 +5108,12 @@ document.addEventListener('click', function (e) {
     case 'searchBtn': openSearch(); break;
     case 'quickPhoto': go('photos'); openPhotoUpload(null); break;
     case 'meLink': case 'profPick': pickMember('名簿の自分を選ぶ', S.me.memberId, function (mid) { saveProfileUI({ memberId: mid }); }); break;
-    case 'profSave': saveProfileUI(Object.assign({ memberId: S.me.memberId || '', paypayUrl: $('profPay').value.trim(), bank: $('profBank').value.trim() }, $('profPayer') ? { defaultPayerId: $('profPayer').value } : {})); break;
+    case 'profSave': {
+      var nl = $('profLang').value;
+      saveProfileUI(Object.assign({ memberId: S.me.memberId || '', paypayUrl: $('profPay').value.trim(), bank: $('profBank').value.trim(), lang: nl, notify: $('profNotify').checked ? 'on' : 'off' }, $('profPayer') ? { defaultPayerId: $('profPayer').value } : {}))
+        .then(function () { if (nl !== LANG) { setLang(nl); location.reload(); } });
+      break;
+    }
     case 'reloadBtn': load(true); break;
     case 'bulkAdd': {
       var names = $('bulkNames').value; if (!names.trim()) { toast('名前を入力してください', true); break; }
@@ -4933,6 +5247,49 @@ window.addEventListener('beforeunload', function (e) { if (E && E.images.some(fu
 /* =====================================================================
  * 起動
  * ===================================================================== */
+/* =====================================================================
+ * はじめての設定：ログインしたら、名簿の自分・言語・通知（メール）を選ぶ（どれかが未設定のとき。「あとで」は開き直すまで出さない）
+ * ===================================================================== */
+function maybeOnboard() {
+  if (!S.me || window.__NO_ONBOARD || $('sheetBg').classList.contains('on')) return;
+  if (S.me.memberId && S.me.lang && S.me.notify) return;
+  try { if (sessionStorage.getItem('ace-onb-later') === S.me.email) return; } catch (e) {}
+  openOnboarding();
+}
+function openOnboarding() {
+  var O = { mid: S.me.memberId || '', lang: S.me.lang || LANG, notify: S.me.notify || 'on', q: '' };
+  var draw = function () {
+    var q = normalize_(O.q), list = sortedMembers(liveMembers().filter(function (m) { return m.active || m.id === O.mid; }))
+      .filter(function (m) { return !q || normalize_(m.name + ' ' + (m.fullName || '')).indexOf(q) >= 0; });
+    var taken = {}; (S.profiles || []).forEach(function (p) { if (p.memberId && p.email && p.email !== S.me.email) taken[p.memberId] = 1; });
+    $('obList').innerHTML = list.slice(0, 120).map(function (m) { return '<button type="button" class="sug notr' + (m.id === O.mid ? ' on' : '') + '" data-obm="' + esc(m.id) + '"' + (taken[m.id] ? ' disabled style="opacity:.4"' : '') + '>' + esc(m.name) + '</button>'; }).join('') || '<span class="muted">見つかりません。名簿にいない場合は、管理者に追加を頼んでください。</span>';
+    document.querySelectorAll('[data-oblang]').forEach(function (b) { b.classList.toggle('on', b.dataset.oblang === O.lang); });
+    document.querySelectorAll('[data-obn]').forEach(function (b) { b.classList.toggle('on', b.dataset.obn === O.notify); });
+  };
+  openSheet('<h3>はじめての設定</h3>' +
+    '<label class="f">1. 名簿の自分を選ぶ</label><input type="search" id="obQ" placeholder="名前で検索" autocomplete="off" data-nofocus="1">' +
+    '<div class="chips" id="obList" style="margin-top:8px;max-height:30vh;overflow:auto"></div>' +
+    '<label class="f">2. 言語 / Language</label><div class="methods"><button type="button" data-oblang="ja" translate="no">日本語</button><button type="button" data-oblang="en" translate="no">English</button></div>' +
+    '<label class="f">3. 通知（メール）</label><div class="methods"><button type="button" data-obn="on">メールで知らせる</button><button type="button" data-obn="off">知らせない</button></div>' +
+    '<div class="hint">チャットの新しいメッセージ・確認申請・支払いがまだのお知らせを、メールで受け取ります。</div>' +
+    '<div class="acts"><button type="button" class="btn gray" id="obLater">あとで</button><button type="button" class="btn" id="obGo">はじめる</button></div>');
+  draw();
+  $('obQ').addEventListener('input', function () { O.q = this.value; draw(); });
+  $('sheet').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-obm],[data-oblang],[data-obn]'); if (!b || b.disabled) return;
+    if (b.dataset.obm) O.mid = b.dataset.obm; if (b.dataset.oblang) O.lang = b.dataset.oblang; if (b.dataset.obn) O.notify = b.dataset.obn;
+    draw();
+  });
+  $('obLater').onclick = function () { try { sessionStorage.setItem('ace-onb-later', S.me.email); } catch (e) {} closeSheet(); };
+  $('obGo').onclick = function () {
+    closeSheet();
+    var langChanged = O.lang !== LANG;
+    saveProfileUI({ memberId: O.mid, lang: O.lang, notify: O.notify }).then(function () {
+      if (langChanged) { setLang(O.lang); location.reload(); return; }
+      if (S.view === 'chat') renderChat();
+    });
+  };
+}
 /* 前回の内容（この端末だけに保存）：開いたらまずこれを出し、裏で最新を読み込む（たくさんの人が使っていても開くのを速く） */
 var SNAP_KEY = 'ace-snap';
 function saveSnap(d) { try { store(SNAP_KEY, JSON.stringify({ at: Date.now(), d: d })); } catch (e) { store(SNAP_KEY, null); } }
@@ -4954,7 +5311,7 @@ function load(refresh, opt) {
   }
   return (opt.data ? Promise.resolve(opt.data) : call('bootstrap')).then(function (d) {
     S.me = d.me; S.today = d.today; S.currentFy = d.currentFy; S.fys = d.fiscalYears; S.members = d.members; S.statuses = d.statuses || {};
-    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.activityDay = d.activityDay; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || []; S.entryFormUrl = d.entryFormUrl || '';
+    S.stamp = d.stamp || ''; S.events = d.events; S.events.forEach(paidPending); S.restaurants = d.restaurants; S.users = d.users; S.claimSettings = d.claimSettings || {}; S.links = d.links || {}; S.uploadFolders = d.uploadFolders || {}; S.participation = d.participation || {}; S.notify = d.notify || null; S.notifyPublic = d.notifyPublic || null; S.activityDay = d.activityDay; S.photos = d.photos || { ready: false, categories: [], photos: [] }; S.appUrl = d.appUrl || S.appUrl || ''; S.profiles = d.profiles || []; S.requests = d.requests || []; S.expenses = d.expenses || []; S.entryFormUrl = d.entryFormUrl || ''; S.chats = d.chats || [];
     if (!opt.fromSnap) saveSnap(d);
     if (!refresh) { S.fy = d.currentFy; if (S.me.role === 'pr' && S.view === 'home') S.view = 'photos'; }
     fillFilters();
@@ -4966,9 +5323,12 @@ function load(refresh, opt) {
     $('fatal').innerHTML = ''; document.body.classList.remove('locked');
     document.body.classList.toggle('viewer', S.me.role === 'viewer');
     document.body.classList.toggle('member', S.me.role === 'member');
+    // 言語：アカウントに保存した言語を、この端末にも覚える（違えば開き直す）
+    if (S.me.lang && S.me.lang !== LANG && !opt.fromSnap) { setLang(S.me.lang); location.reload(); return; }
     go(S.view);
     busy(false);
     document.body.dataset.ready = '1';
+    if (!opt.fromSnap) maybeOnboard();
     if (refresh && !opt.quiet) toast(opt.msg || '最新の状態にしました');
   }).catch(function (err) {
     busy(false);
@@ -5071,7 +5431,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.0.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.2.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
@@ -5101,7 +5461,7 @@ function syncCheck() {
     }
   }).catch(function () { SYNC.checking = false; if (++SYNC.fails >= 2) $('syncDot').classList.add('off'); });
 }
-function syncStart() { clearInterval(SYNC.timer); SYNC.timer = setInterval(syncCheck, SYNC.ms); }
+function syncStart() { clearInterval(SYNC.timer); SYNC.timer = setInterval(syncCheck, SYNC.ms); clearInterval(SYNC.chatTimer); SYNC.chatTimer = setInterval(function () { if (S.view === 'chat') syncCheck(); }, window.__CHAT_SYNC_MS || 8000); }
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { syncCheck(); syncStart(); } else clearInterval(SYNC.timer); });
 window.addEventListener('online', syncCheck);
 window.addEventListener('pageshow', function (e) { if (e.persisted) syncCheck(); });
