@@ -327,6 +327,14 @@ html,body{overscroll-behavior-y:contain}
 #v-entry .lt,.lt.inl{display:none}#v-entry>#draftNote:empty+.card{margin-top:14px}
 body.locked nav.tabs,body.locked #searchBtn,body.locked .savebar{display:none!important}
 body.viewer .w-only{display:none!important}
+/* 参加者：食事会の一覧・名簿・記録・予算は出さない（データもサーバーから来ない） */
+body.member nav.tabs button[data-go=history],body.member nav.tabs button[data-go=members],body.member #remainPill,body.member #budgetCard,body.member #owedCard,body.member #recentCard,body.member #todayNote,body.member #quickBox [data-go=entry]{display:none!important}
+.thread{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:4px 0}
+.msg{max-width:82%;padding:8px 11px;border-radius:14px;background:var(--fill);font-size:14.5px;line-height:1.5;align-self:flex-start}
+.msg.me{align-self:flex-end;background:var(--pri-soft)}.msg small{display:block;color:var(--sub);font-size:11.5px;margin-top:2px}
+.msg.sys{align-self:center;background:none;color:var(--sub);font-size:12.5px;text-align:center;max-width:100%}
+.msg.ok{background:var(--green-soft);color:var(--green)}.msg.rq{background:var(--warn-soft);color:var(--warn)}
+.copyrow{display:flex;align-items:center;gap:8px;background:var(--soft);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}.copyrow .grow{word-break:break-all}
 .gbtn{display:inline-flex;align-items:center;justify-content:center;gap:12px;width:100%;max-width:320px;min-height:52px;border:1px solid #dadce0;border-radius:999px;background:#fff;color:#1f1f1f;font-weight:600;font-size:17px;margin:8px auto 0}
 .gbtn:active{background:#f1f3f4}
 .setcard>h2:first-child{font-size:15px;color:var(--sub);font-weight:600}
@@ -1249,8 +1257,9 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '2.9.0';
-var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '利用者', viewer: '閲覧のみ' };
+var APP_VERSION_UI = '3.0.0';
+var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
+function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
 var E = null; // 入力中の食事会
 var $ = function (id) { return document.getElementById(id); };
@@ -2127,6 +2136,7 @@ function renderBudget() {
   renderTodayNote();
   if ($('resumeNote')) $('resumeNote').innerHTML = entryInProgress() ? '<div class="notice info" style="display:flex;align-items:center;gap:10px"><span class="grow"><b>' + (E.id ? '記録の編集中' : '記録の途中') + '</b><br>' + esc([E.sel.length ? E.sel.length + '人' : '', E.restaurant, E.total !== '' ? yen_(toInt_(E.total) || 0) + '円' : ''].filter(String).join('・') || '入力中') + '</span><button type="button" class="btn sm" data-go="entry">続きを入力</button></div>' : ''; renderMeCard(); renderPayCards(); renderRecentPhotos();
   var qb = $('quickBox'); if (qb && S.me && S.me.role === 'pr' && qb.firstElementChild.dataset.go) qb.appendChild(qb.firstElementChild); // 広報は写真を先に
+  if (isMember()) return;   // 参加者には予算・未精算は出さない
   var b = budgetOf(S.fy);
   $('remainVal').textContent = yen_(b.remaining) + '円';
   $('remainPill').classList.toggle('neg', b.remaining < 0);
@@ -2590,7 +2600,7 @@ function openExpense(id) {
 function histPaid(eid, mid) {
   var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
   var a = e.attendees.filter(function (x) { return x.id === mid; })[0]; if (!a) return;
-  if (a.report && !a.paid) { openConfirmPaid(eid, mid); return; }
+  if ((a.report || (a.msgs || []).length) && !a.paid) { openThread(eid, mid); return; }
   setPaid(eid, mid, !a.paid);
 }
 /* 支払いの確認（支払人・会計担当）：押した瞬間に画面を変え、保存は裏で行う。
@@ -3249,7 +3259,7 @@ var SET_PAGES = [
   ['handover', '情報', '引き継ぎ・開発', 'book', 'var(--i-copper)', null, '引き継ぎ 交代 卒業 開発 GitHub AI 改良']
 ];
 function setPageDef(key) { return SET_PAGES.filter(function (p) { return p[0] === key; })[0]; }
-function setPageOk(p) { return !p[5] || p[5].indexOf(S.me.role) >= 0; }
+function setPageOk(p) { if (isMember()) return p[0] === 'account' || p[0] === 'rules'; return !p[5] || p[5].indexOf(S.me.role) >= 0; }
 function setRow(key, value) {
   var p = setPageDef(key);
   return '<button type="button" class="grow-row" data-setpage="' + key + '"><span class="sicon" style="background:' + p[4] + '">' + ic(p[3]) + '</span>' +
@@ -3312,9 +3322,11 @@ function renderAccount() {
     '<div class="glist" style="background:var(--soft)"><button type="button" class="grow-row" id="profPick"><span class="tx"><span class="l">名簿の自分</span><span class="v">' + esc(mm ? mm.name : '未設定') + '</span><span class="chev">' + ic('chev') + '</span></span></button></div>' +
     '<label class="f" for="profPay">PayPayの受け取りリンク（任意）</label><input type="url" id="profPay" inputmode="url" value="' + esc(S.me.paypayUrl || '') + '" placeholder="https://…" autocomplete="off">' +
     '<div class="hint">PayPayアプリで作った自分の受け取り用リンク（URL）を貼ると、自分が支払人のとき、参加者のアプリに「PayPayで払う」ボタンが出ます。</div>' +
-    '<label class="f" for="profPayer">デフォルトの支払人（食事会を記録するとき最初から選ぶ人）</label><select id="profPayer" class="in"><option value="">なし（毎回選ぶ）</option><option value="' + EACH + '"' + (S.me.defaultPayerId === EACH ? ' selected' : '') + '>各自</option>' +
+    '<label class="f" for="profBank">受け取り用の口座（任意）</label><input type="text" id="profBank" maxlength="120" value="' + esc(S.me.bank || '') + '" placeholder="例：〇〇銀行 日吉支店 普通 1234567 ジジ タロウ" autocomplete="off" data-nofocus="1">' +
+    '<div class="hint">入れておくと、自分が支払人のとき、参加者のアプリに口座と「コピー」ボタンが出ます。</div>' +
+    (isMember() ? '' : '<label class="f" for="profPayer">デフォルトの支払人（食事会を記録するとき最初から選ぶ人）</label><select id="profPayer" class="in"><option value="">なし（毎回選ぶ）</option><option value="' + EACH + '"' + (S.me.defaultPayerId === EACH ? ' selected' : '') + '>各自</option>' +
     sortedMembers(liveMembers().filter(function (m) { return m.active || m.id === S.me.defaultPayerId; })).map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === S.me.defaultPayerId ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join('') + '</select>' +
-    '<div class="hint">あなたのアカウントだけの設定です（ほかの人の記録画面は変わりません）。記録ごとに変えることもできます。</div>' +
+    '<div class="hint">あなたのアカウントだけの設定です（ほかの人の記録画面は変わりません）。記録ごとに変えることもできます。</div>') +
     '<button type="button" class="btn full" id="profSave">保存</button>';
 }
 function renderFolderCard() {
@@ -3393,6 +3405,7 @@ function renderNotifyCard() {
       return '<label class="switch"><input type="checkbox" class="nfUser" value="' + esc(u.email) + '"' + (on ? ' checked' : '') + '> ' + esc(u.email) + '</label>';
     }).join('') + '</div>' +
     '<label class="switch"><input type="checkbox" id="nfSkip"' + (n.skipIfRecorded ? ' checked' : '') + '> その日の記録がすでにあればメールを送らない</label>' +
+    '<label class="switch" style="margin-top:10px"><input type="checkbox" id="nfDues"' + (n.duesMail ? ' checked' : '') + '> 支払いがまだの人（食事会のメンバーなのに確認申請を送っていない人）に、毎週月曜 19時台にメールで知らせる</label>' +
     '<div class="row wrap" style="margin-top:8px"><button type="button" class="btn sm" id="nfSave">通知の設定を保存</button><button type="button" class="btn sec sm" id="nfTest">自分にテスト送信</button></div>' +
     (n.lastSent ? '<div class="muted" style="margin-top:6px">最後の送信：' + esc(n.lastSent) + '</div>' : '') +
     (n.enabled ? '<div class="muted" style="margin-top:4px">現在：毎週' + WDJ[n.weekday] + '曜日 ' + n.hour + '時台に' + [n.calendar ? 'カレンダー' : '', n.email !== false ? 'メール' : ''].filter(String).join('＋') + 'で通知（' + esc(n.installedBy) + '）' + (n.calendarNote ? '<br>' + esc(n.calendarNote) : '') + '</div>' : '');
@@ -3656,7 +3669,8 @@ function openStore(name) {
       .catch(function (err) { busy(false); toast(err.message, true); });
   };
 }
-var ROLE_HELP = { admin: '会計責任者：すべての操作・年度設定・提出書類・メンバー管理', pr: '広報：記録・写真の追加に加えて、写真のカテゴリ整理・写真の削除', user: '利用者：食事会の記録・編集・削除、名簿・写真の追加など', viewer: '閲覧のみ：見るだけ（記録・削除はできない）。必要なときだけ「一時的に記録できるようにする」で期限付きの権限を渡せます' };
+var ROLE_HELP = { admin: '会計責任者：すべての操作・年度設定・提出書類・メンバー管理', pr: '広報（幹部と同じ）：記録に加えて、写真のカテゴリ整理・写真の削除', user: '幹部：食事会の記録・編集・削除、金額・予算の確認、名簿・写真の追加など',
+  member: '参加者：写真を見る・追加する、自分が参加した食事会の自分の支払い（PayPay・口座・やりとり）だけ。食事会の金額・予算は見えない', viewer: '閲覧のみ：見るだけ（記録・削除はできない）。必要なときだけ「一時的に記録できるようにする」で期限付きの権限を渡せます' };
 /** 'yyyy-MM-dd' に n 日足す */
 function ymdAdd(d, n) { var t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() + n); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
 /** 端末の今の時刻（yyyy-MM-dd HH:mm:ss） */
@@ -3667,7 +3681,7 @@ function tempActive(u) { return u.role === 'viewer' && u.editUntil && nowStr() <
 /** 自分の権限の表示（一時的な権限なら期限も） */
 function myRoleText() { return ROLE_LABEL[S.me.role] + (S.me.tempUntil ? '（一時的・' + untilLabel(S.me.tempUntil) + 'まで）' : ''); }
 var USTATUS = { active: ['利用中', 'green'], invited: ['招待中', 'blue'], expired: ['招待期限切れ', 'warn'], suspended: ['停止中', 'gray'] };
-function roleOptions(cur) { return ['user', 'pr', 'viewer', 'admin'].map(function (r) { return '<option value="' + r + '"' + ((cur || 'user') === r ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>'; }).join(''); }
+function roleOptions(cur) { return ['member', 'user', 'pr', 'viewer', 'admin'].map(function (r) { return '<option value="' + r + '"' + ((cur || 'member') === r ? ' selected' : '') + '>' + ROLE_LABEL[r] + '</option>'; }).join(''); }
 function renderUsersCard() {
   if (!$('usersCard')) return; // 設定のその項目を開いているときだけ描く
   if (S.me.role !== 'admin') { $('usersCard').innerHTML = '<h2>メンバー管理</h2><div class="hint">承認・招待・権限の変更は管理者（会計責任者）が行います。あなたの権限：' + esc(myRoleText()) + '</div>'; return; }
@@ -3677,8 +3691,8 @@ function renderUsersCard() {
     '<div class="hint" style="margin-top:10px">招待した人は、そのGoogleアカウントでアプリを開くだけで使えます（' + 14 + '日以内）。招待していない人が開くと「アクセス申請」の画面になり、下の「承認待ち」に出ます。Googleのログインで本人確認しているので、メールアドレスを知っているだけでは使えません。</div>';
   if (pend.length) {
     html += '<div class="sechead" style="margin-top:14px">承認待ち <span class="bd warn">' + pend.length + '</span></div><ul class="list">' + pend.map(function (r) {
-      return '<li style="flex-wrap:wrap"><span class="grow"><b>' + esc(r.name || '（名前なし）') + '</b><br><span class="muted">' + esc(r.email) + '・' + esc(String(r.at || '').slice(0, 16)) + (r.message ? '<br>「' + esc(r.message) + '」' : '') + '</span></span>' +
-        '<span class="row" style="gap:6px"><select class="in" data-reqrole="' + esc(r.email) + '" style="width:auto;min-height:36px;padding:4px 8px">' + roleOptions('user') + '</select>' +
+      return '<li style="flex-wrap:wrap"><span class="grow"><b>' + esc(r.name || '（名前なし）') + '</b><br><span class="muted">' + esc(r.email) + '・' + esc(String(r.at || '').slice(0, 16)) + '<br>希望：' + esc(ROLE_LABEL[r.tier || 'member']) + (r.message ? '<br>「' + esc(r.message) + '」' : '') + '</span></span>' +
+        '<span class="row" style="gap:6px"><select class="in" data-reqrole="' + esc(r.email) + '" style="width:auto;min-height:36px;padding:4px 8px">' + roleOptions(r.tier || 'member') + '</select>' +
         '<button type="button" class="btn sm" data-reqok="' + esc(r.email) + '">承認</button><button type="button" class="btn sm danger" data-reqng="' + esc(r.email) + '">拒否</button></span></li>';
     }).join('') + '</ul>';
   }
@@ -3699,7 +3713,7 @@ function renderUsersCard() {
 function openInvite() {
   openSheet('<h3>ユーザーを招待</h3><div class="hint">招待した人のGoogleアカウントにデータが共有され、本人がそのアカウントでアプリを開くと使えるようになります。</div>' +
     '<label class="f" for="ivEmail">Gmailアドレス（Googleアカウント）</label><input type="email" id="ivEmail" placeholder="example@gmail.com" autocomplete="off">' +
-    '<label class="f" for="ivRole">権限</label><select id="ivRole" class="in">' + roleOptions('user') + '</select><div class="hint" id="ivHelp">' + esc(ROLE_HELP.user) + '</div>' +
+    '<label class="f" for="ivRole">権限</label><select id="ivRole" class="in">' + roleOptions('member') + '</select><div class="hint" id="ivHelp">' + esc(ROLE_HELP.member) + '</div>' +
     '<label class="f" for="ivName">名前・役職（任意）</label><input type="text" id="ivName" maxlength="40" placeholder="例：2年 会計補佐" data-nofocus="1">' +
     '<div class="acts"><button type="button" class="btn gray" id="ivNo">やめる</button><button type="button" class="btn" id="ivYes">招待する</button></div>');
   $('ivRole').onchange = function () { $('ivHelp').textContent = ROLE_HELP[this.value]; };
@@ -4329,6 +4343,54 @@ function myCollects() {
   });
   return out.sort(function (x, y) { return x.e.date < y.e.date ? -1 : 1; });
 }
+function payBankOf(e) { var ids = reimbTargets(e); if (ids.length !== 1) return ''; var p = profileOfMember(ids[0]); return p && p.bank ? p.bank : ''; }
+/* =====================================================================
+ * 支払いのやりとり（チャット）：1つの食事会×1人ごと。参加者が送金のスクショ・現金の写真とメッセージを送る →
+ * 「確認申請」と表示 → 受け取る人（支払人）が「受け取りました」で確認済み。PayPay のリンク・口座のコピーもここに出す
+ * ===================================================================== */
+function openThread(eid, mid) {
+  var e = S.events.filter(function (x) { return x.id === eid; })[0]; if (!e) return;
+  var a = (e.attendees || []).filter(function (x) { return x.id === mid; })[0]; if (!a) return;
+  var me = S.me.memberId, self = me === mid, receiver = !!me && reimbTargets(e).indexOf(me) >= 0;
+  var canConfirm = receiver || (!isMember() && S.me.role !== 'viewer');
+  var msgs = (a.msgs || []).slice();
+  if (!msgs.length && a.report) msgs.push({ at: a.report.at, side: 'self', kind: 'report', name: a.name, text: (PAY_LABEL[a.report.method] || '') + 'で払いました（確認申請）' + (a.report.note ? '：' + a.report.note : ''), fileId: a.report.fileId || '' });
+  var link = payLinkOf(e), bank = payBankOf(e), amt = Number((reimbTargets(e).length && (e.payerIds || [])[0] === EACH ? a.subsidyShare : a.burden) || 0);
+  var bubble = function (m) {
+    var mine = (m.side === 'self') === self, cls = m.kind === 'confirm' ? 'msg ok' : m.kind === 'report' ? 'msg rq' : m.kind === 'cancel' || m.kind === 'unconfirm' ? 'msg sys' : 'msg' + (mine ? ' me' : '');
+    return '<div class="' + cls + '">' + esc(m.text || '') + (m.fileId ? '<br><button type="button" class="link" data-img="' + esc(m.fileId) + '" style="font-size:13px">画像を見る</button>' : '') +
+      '<small>' + esc(m.name || '') + '・' + esc(String(m.at || '').slice(5, 16).replace('-', '/')) + '</small></div>';
+  };
+  openSheet('<h3>' + (self ? esc(payerLabel(e)) + 'への支払い' : esc(a.name) + 'さんの支払い') + '</h3><div class="muted">' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</div>' +
+    '<div class="row between" style="margin:8px 0"><span>' + (a.paid ? '<span class="bd green">確認済み（受け取り済み）</span>' : a.report ? '<span class="bd warn">確認申請あり</span>' : '<span class="bd gray">まだ</span>') + '</span><b style="font-size:24px">' + yen_(amt) + '円</b></div>' +
+    (self && !a.paid ? (link ? '<a class="btn sec full" target="_blank" rel="noopener" href="' + esc(link) + '">PayPayで払う ↗</a>' : '') +
+      (bank ? '<div class="copyrow"><span class="grow">口座：' + esc(bank) + '</span><button type="button" class="btn sm sec" id="thBank">コピー</button></div>' : '') : '') +
+    '<div class="thread" id="thList">' + (msgs.length ? msgs.map(bubble).join('') : '<div class="msg sys">まだやりとりはありません。送金のスクショや現金の写真を送って「払いました」を押すと、確認申請になります。</div>') + '</div>' +
+    '<div class="row" style="gap:6px;margin-top:8px"><input type="text" id="thText" class="grow" maxlength="300" placeholder="メッセージ" autocomplete="off" data-nofocus="1" enterkeyhint="send">' +
+    '<label class="btn sm sec" style="margin:0">' + ic('camera') + '<input type="file" id="thFile" accept="image/*" hidden></label><button type="button" class="btn sm" id="thSend">送る</button></div>' +
+    '<div class="acts"><button type="button" class="btn gray" id="thNo">閉じる</button>' +
+    (self && !a.paid && !a.report ? '<button type="button" class="btn" id="thReport">払いました（確認申請）</button>' : '') +
+    (canConfirm && !self && !a.paid ? '<button type="button" class="btn" id="thOk">' + ic('check') + '受け取りました</button>' : '') + '</div>');
+  var tl = $('thList'); tl.scrollTop = tl.scrollHeight;
+  $('thNo').onclick = closeSheet;
+  if ($('thBank')) $('thBank').onclick = function () { copyText(bank, '口座をコピーしました'); };
+  if ($('thReport')) $('thReport').onclick = function () { closeSheet(); setTimeout(function () { openReport(eid); }, 320); };
+  if ($('thOk')) $('thOk').onclick = function () { closeSheet(); setPaid(eid, mid, true); };
+  tl.addEventListener('click', function (ev) { var b = ev.target.closest('[data-img]'); if (b) openImage(b.dataset.img); });
+  var file = null;
+  $('thFile').onchange = function () { file = this.files[0] || null; if (file) toast('画像を選びました（「送る」で送信）'); };
+  var send = function () {
+    var text = $('thText').value.trim(); if (!text && !file) { $('thText').focus(); return; }
+    $('thText').value = ''; $('thText').blur();
+    busy(true, '送信中…');
+    var up = file ? loadImg(URL.createObjectURL(file)).then(function (img) { var m = encodeImg(img, 1600, 0.85); return call('uploadImage', { category: 'proof', date: e.date, receiptDate: e.date, restaurant: e.restaurant + '_' + a.name, mime: 'image/jpeg', base64: m.base64 }); }).then(function (r) { return r.id; }) : Promise.resolve('');
+    up.then(function (fileId) { return call('sendPayMessage', { eventId: eid, memberId: mid, text: text, fileId: fileId }); })
+      .then(function (ev) { busy(false); upsertEvent(ev); refreshPayViews(); openThread(eid, mid); })
+      .catch(function (err) { busy(false); $('thText').value = text; toast(err.message, true); });
+  };
+  $('thSend').onclick = send;
+  $('thText').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); send(); } });
+}
 function payerLabel(e) { return (e.payerIds || [])[0] === EACH ? '各自' : e.payerNames + 'さん'; }
 function payLinkOf(e) {
   var ids = (e.payerIds || []).filter(function (id) { return id !== EACH; });
@@ -4346,12 +4408,16 @@ function renderPayCards() {
   var el = $('payCards'); if (!el || !S.me) return;
   var dues = myDues(), cols = myCollects(), html = '';
   if (dues.length) {
-    html += '<div class="sechead">自分が払う分 <span class="r">' + dues.length + '件・' + yen_(dues.reduce(function (s, d) { return s + Number(d.a.burden); }, 0)) + '円</span></div><div class="card" style="margin-top:0;padding-top:4px;padding-bottom:4px">' +
+    var unsent = dues.filter(function (d) { return !d.a.report; }).length;
+    html += (unsent ? '<div class="notice" style="margin-top:10px"><b>支払いがまだ（未送信）' + unsent + '件</b>：払ったら「払いました」で確認申請を送ってください。</div>' : '') + '<div class="sechead">自分が払う分 <span class="r">' + dues.length + '件・' + yen_(dues.reduce(function (s, d) { return s + Number(d.a.burden); }, 0)) + '円</span></div><div class="card" style="margin-top:0;padding-top:4px;padding-bottom:4px">' +
       dues.map(function (d) {
         var e = d.e, a = d.a, link = payLinkOf(e);
-        var right = a.report
-          ? '<span class="bd warn">' + esc(PAY_LABEL[a.report.method] || '') + 'で報告済み・確認待ち</span><button type="button" class="link" data-unreport="' + esc(e.id) + '" style="font-size:13px">取り消す</button>'
-          : (link ? '<a class="btn sm sec" target="_blank" rel="noopener" href="' + esc(link) + '">PayPayで払う ↗</a>' : '') + '<button type="button" class="btn sm" data-report="' + esc(e.id) + '">払いました</button>';
+        var bank = payBankOf(e), last = (a.msgs || []).slice(-1)[0];
+        var right = (a.report
+          ? '<span class="bd warn">' + esc(PAY_LABEL[a.report.method] || '') + 'で確認申請済み・確認待ち</span><button type="button" class="link" data-unreport="' + esc(e.id) + '" style="font-size:13px">取り消す</button>'
+          : (link ? '<a class="btn sm sec" target="_blank" rel="noopener" href="' + esc(link) + '">PayPayで払う ↗</a>' : '') + (bank ? '<button type="button" class="btn sm sec" data-copybank="' + esc(e.id) + '">口座をコピー</button>' : '') + '<button type="button" class="btn sm" data-report="' + esc(e.id) + '">払いました</button>') +
+          '<button type="button" class="btn sm gray" data-thread="' + esc(e.id) + '" data-tm="' + esc(a.id) + '">やりとり' + ((a.msgs || []).length ? ' ' + a.msgs.length : '') + '</button>';
+        if (last && last.side === 'payer') right = '<span class="muted" style="font-size:12.5px;width:100%">' + esc(last.name || '') + '：' + esc(last.text).slice(0, 40) + '</span>' + right;
         return '<div class="due"><span class="l"><b>' + esc(payerLabel(e)) + 'へ</b><small>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</small></span><span class="amt">' + yen_(a.burden) + '円</span></div>' +
           '<div class="due" style="padding-top:0;border-bottom-width:' + (d === dues[dues.length - 1] ? '0' : '.5px') + '"><span class="l"></span><span class="acts">' + right + '</span></div>';
       }).join('') + '</div>';
@@ -4362,14 +4428,14 @@ function renderPayCards() {
     return list.map(function (c) {
         var e = c.e;
         return '<div class="row between" style="margin:10px 0 4px;gap:8px;flex-wrap:wrap"><span><b>' + md(e.date) + '（' + wd(e.date) + '）' + esc(e.restaurant) + '</b> <span class="muted">' + c.rows.length + '人・' + yen_(c.rows.reduce(function (s, a) { return s + owedAmt(e, a); }, 0)) + '円</span></span>' +
-          '<span class="row" style="gap:6px">' + (c.rows.length > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap" data-paidall="' + esc(e.id) + '">全員確認</button>' : '') + '<button type="button" class="btn gray sm" data-open="' + esc(e.id) + '">' + ic('doc') + '編集</button></span></div><div class="chips">' +
+          '<span class="row" style="gap:6px">' + (c.rows.length > 1 ? '<button type="button" class="btn sec sm" style="white-space:nowrap" data-paidall="' + esc(e.id) + '">全員確認</button>' : '') + (isMember() ? '' : '<button type="button" class="btn gray sm" data-open="' + esc(e.id) + '">' + ic('doc') + '編集</button>') + '</span></div><div class="chips">' +
           c.rows.map(function (a) { var m = member(a.id) || { id: a.id, name: a.name }; return chip(m, 'hpaid', { on: false, rep: !!a.report, amt: yen_(owedAmt(e, a)) + '円' + (a.report ? ' ' + (PAY_LABEL[a.report.method] || '') : ''), eid: e.id }); }).join('') + '</div>';
       }).join('');
   };
   if (cols.length) {
     var nrep = 0; cols.forEach(function (c) { c.rows.forEach(function (a) { if (a.report) nrep++; }); });
     html += '<div class="sechead">自分が受け取る分 <span class="r">' + (nrep ? '<span class="bd warn">確認待ち ' + nrep + '</span>' : '') + '</span></div><div class="card" style="margin-top:0">' +
-      '<div class="hint" style="margin-top:0">名前をタップして確認（黄色＝本人から支払いの報告あり）。間違えて押したときは「編集」から戻せます。</div>' + colRows(cols) + '</div>';
+      '<div class="hint" style="margin-top:0">名前をタップして確認（黄色＝確認申請あり。タップでやりとりを開いて「受け取りました」）。点線＝まだ申請していない人。</div>' + colRows(cols) + '</div>';
   }
   if (gives.length) {
     html += '<div class="sechead">自分が渡す分（各自払いの助成分）</div><div class="card" style="margin-top:0">' +
@@ -4579,6 +4645,7 @@ window.addEventListener('scroll', function () { $('hdr').classList.toggle('scrol
  * 画面遷移・フィルタ
  * ===================================================================== */
 function go(v) {
+  if (isMember() && /^(history|entry|members)$/.test(v)) v = 'home';   // 参加者には食事会の一覧・記録・名簿はない
   if (v !== S.view) S.prevView = S.view;
   S.view = v;
   document.querySelectorAll('.view').forEach(function (x) { x.classList.toggle('on', x.id === 'v-' + v); });
@@ -4627,6 +4694,8 @@ document.addEventListener('click', function (e) {
   if (d.setpage) { openSetPage(d.setpage); return; }
   if (d.gs !== undefined) { var fn = GS.acts[Number(d.gs)]; closeSheet(); if (fn) setTimeout(fn, 10); return; }
   if (d.report) { openReport(d.report); return; }
+  if (d.thread) { openThread(d.thread, d.tm); return; }
+  if (d.copybank) { var eb = S.events.filter(function (x) { return x.id === d.copybank; })[0]; if (eb) copyText(payBankOf(eb), '口座をコピーしました'); return; }
   if (d.unreport) { unreport(d.unreport); return; }
   if (d.evphoto) { openEvPhoto(d.evphoto); return; }
   if (d.store !== undefined) { E.restaurant = d.store; $('eStore').value = d.store; renderStore(); renderNamePreview(); renderCalc(); saveDraft(); return; }
@@ -4698,7 +4767,7 @@ document.addEventListener('click', function (e) {
     case 'nfSave': {
       var pick = document.querySelector('input[name=nfTo]:checked').value === 'pick';
       var cfg = { enabled: $('nfOn').checked, weekday: Number($('nfDay').value), hour: Number($('nfHour').value), skipIfRecorded: $('nfSkip').checked,
-        email: $('nfMail').checked, calendar: $('nfCal').checked,
+        email: $('nfMail').checked, calendar: $('nfCal').checked, duesMail: $('nfDues') ? $('nfDues').checked : undefined,
         recipients: pick ? Array.prototype.map.call(document.querySelectorAll('.nfUser:checked'), function (x) { return x.value; }) : 'all' };
       busy(true);
       var oldNf = S.notify ? Object.assign({}, S.notify) : null;
@@ -4730,7 +4799,7 @@ document.addEventListener('click', function (e) {
     case 'searchBtn': openSearch(); break;
     case 'quickPhoto': go('photos'); openPhotoUpload(null); break;
     case 'meLink': case 'profPick': pickMember('名簿の自分を選ぶ', S.me.memberId, function (mid) { saveProfileUI({ memberId: mid }); }); break;
-    case 'profSave': saveProfileUI({ memberId: S.me.memberId || '', paypayUrl: $('profPay').value.trim(), defaultPayerId: $('profPayer').value }); break;
+    case 'profSave': saveProfileUI(Object.assign({ memberId: S.me.memberId || '', paypayUrl: $('profPay').value.trim(), bank: $('profBank').value.trim() }, $('profPayer') ? { defaultPayerId: $('profPayer').value } : {})); break;
     case 'reloadBtn': load(true); break;
     case 'bulkAdd': {
       var names = $('bulkNames').value; if (!names.trim()) { toast('名前を入力してください', true); break; }
@@ -4896,6 +4965,7 @@ function load(refresh, opt) {
     else if (E) E.order = null;
     $('fatal').innerHTML = ''; document.body.classList.remove('locked');
     document.body.classList.toggle('viewer', S.me.role === 'viewer');
+    document.body.classList.toggle('member', S.me.role === 'member');
     go(S.view);
     busy(false);
     document.body.dataset.ready = '1';
@@ -4931,6 +5001,8 @@ function renderAccess(st) {
     html = head + 'アクセス申請</h2>' + who + '</div>' +
       '<div class="hint" style="margin-top:12px">このアプリはサークルのメンバーだけが使えます。名前を入れて申請すると、管理者が承認したあとに使えるようになります（会計データは承認されるまで表示されません）。</div>' +
       '<label class="f" for="arName">名前</label><input type="text" id="arName" maxlength="40" placeholder="例：時事 太郎" autocomplete="name">' +
+      '<label class="f">段階</label><div class="methods" id="arTier"><button type="button" data-tier="member" class="on">参加者</button><button type="button" data-tier="user">幹部</button></div>' +
+      '<div class="hint" id="arTierHelp">参加者：写真と、自分が参加した食事会の自分の支払いだけ見られます。</div>' +
       '<label class="f" for="arMsg">ひとこと（任意）</label><input type="text" id="arMsg" maxlength="200" placeholder="例：2年の会計補佐です">' +
       '<button type="button" class="btn full" id="arSend" style="margin-top:16px">申請する</button>';
   } else if (st.status === 'pending') {
@@ -4947,10 +5019,16 @@ function renderAccess(st) {
     html = head + '利用できません</h2>' + who + '</div><div class="notice err" style="margin-top:12px">' + esc(st.reason || 'しばらくしてから開き直してください') + '</div>';
   }
   $('fatal').innerHTML = '<div class="card fatal" style="text-align:left;max-width:460px;margin:24px auto">' + html + switchLinks() + '</div>';
+  if ($('arTier')) $('arTier').onclick = function (ev) {
+    var b = ev.target.closest('[data-tier]'); if (!b) return;
+    $('arTier').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    $('arTierHelp').textContent = b.dataset.tier === 'user' ? '幹部：食事会の記録・金額・予算を扱います（管理者が確かめて承認します）。' : '参加者：写真と、自分が参加した食事会の自分の支払いだけ見られます。';
+  };
   if ($('arSend')) $('arSend').onclick = function () {
     var name = $('arName').value.trim(); if (!name) { toast('名前を入力してください', true); return; }
     busy(true, '送信中…');
-    callRaw('requestAccess', [{ name: name, message: $('arMsg').value }]).then(function (r) { busy(false); renderAccess(r); toast('申請しました'); })
+    var tierB = document.querySelector('#arTier .on');
+    callRaw('requestAccess', [{ name: name, message: $('arMsg').value, tier: tierB ? tierB.dataset.tier : 'member' }]).then(function (r) { busy(false); renderAccess(r); toast('申請しました'); })
       .catch(function (err) { busy(false); toast(err.message, true); });
   };
 }
@@ -4993,7 +5071,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '2.9.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.0.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
