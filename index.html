@@ -181,6 +181,9 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 @keyframes ring{from{opacity:.0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
 .chip.flash{animation:flash .5s}
 @keyframes flash{0%{box-shadow:0 0 0 0 var(--new)}100%{box-shadow:0 0 0 10px transparent}}
+.unr{display:flex;align-items:center;gap:10px;width:100%;margin-top:12px;padding:10px 12px;border:0;border-radius:12px;background:var(--warn-soft);color:var(--warn);text-align:left;font:inherit;cursor:pointer}
+.unr .lb{display:block;font-size:12px;font-weight:600}.unr b{display:block;font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink)}.unr small{display:block;font-size:12px}.unr .go{font-size:13px;font-weight:600;white-space:nowrap}
+.unr.done{background:var(--green-soft);color:var(--green);cursor:default}.unr.done b{color:var(--green)}.unr .i{width:22px;height:22px}
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .stat div{background:var(--soft);border-radius:10px;padding:9px}.stat b{display:block;font-size:16px;font-variant-numeric:tabular-nums}.stat span{font-size:12px;color:var(--sub)}
 .bar{height:10px;border-radius:10px;background:var(--fill);overflow:hidden;margin:10px 0 4px;display:flex}
@@ -1359,7 +1362,7 @@ var EN_PHRASES = [
   ['記録を編集', 'Edit record'], ['記録の編集中', 'Editing a record'], ['記録の途中', 'Record in progress'], ['続きを入力', 'Continue'], ['入力中', 'In progress'], ['記録する', 'Record'],
   ['今日は食事会の記録日です。まだ記録がありません。', 'Today is a meal day. Nothing has been recorded yet.'], ['前回と同じ', 'Same as last time'], ['支払人', 'Payer'], ['店名・金額', 'Restaurant & amount'],
   ['領収書', 'Receipt'], ['撮る', 'Camera'], ['助成金', 'Subsidy'], ['今回の助成金', 'Subsidy this time'], ['あとででOK', 'Optional'], ['食事会の写真', 'Meal photos'], ['精算・支払いの確認', 'Settlement & payments'],
-  ['立替完了', 'Reimbursed'], ['立替未完了', 'Not reimbursed'], ['タップで完了', 'tap to complete'], ['会計チェック', 'Audit'], ['次にすること', 'Next step'], ['名簿にない人を追加（体験者など）', 'Add someone not on the list (guests, etc.)'],
+  ['立替完了', 'Reimbursed'], ['立替未完了', 'Not reimbursed'], ['すべて受け取り済み', 'All received'], ['支払人へ ', 'to payers '], ['さらに立替 ', 'extra advances '], ['一覧 ›', 'List ›'], ['タップで完了', 'tap to complete'], ['会計チェック', 'Audit'], ['次にすること', 'Next step'], ['名簿にない人を追加（体験者など）', 'Add someone not on the list (guests, etc.)'],
   ['名前で絞り込み', 'Filter by name'], ['店名・参加者で検索', 'Search restaurants and members'], ['条件で絞る', 'Filter'], ['全期間', 'All months'], ['新歓', 'Welcome'], ['定活', 'Regular'], ['新入生', 'Freshman']
 ];
 var EN_WD = { '日': 'Sun', '月': 'Mon', '火': 'Tue', '水': 'Wed', '木': 'Thu', '金': 'Fri', '土': 'Sat' };
@@ -1418,7 +1421,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '3.2.0';
+var APP_VERSION_UI = '3.3.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
 function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
@@ -2318,10 +2321,24 @@ function renderBudget() {
     '<div class="stat"><div><b>' + yen_(b.welcome) + '</b><span>新歓 ' + b.welcomeCount + '回</span></div><div><b>' + yen_(b.regular) + '</b><span>定活 ' + b.regularCount + '回</span></div><div><b>' + yen_(b.opening) + '</b><span>アプリ導入前</span></div></div>' +
     (b.openingConfirmed ? '' : '<div class="notice">アプリ導入前の使用額が「確認済み」になっていません。残額は暫定です（設定 › 会計年度・予算で登録）。</div>') +
     '<div class="months">' + months.map(function (k3) { var v = b.byMonth[k3] || 0; return '<div title="' + yen_(v) + '円"><i data-h="' + Math.round(v / maxM * 40) + '" style="height:0"></i>' + Number(k3.slice(5)) + '</div>'; }).join('') + '</div>' +
-    (b.unreimbursedCount ? '<div class="muted" style="margin-top:8px">支払人への立替 未精算：' + b.unreimbursedCount + '件・' + yen_(b.unreimbursed) + '円</div>' : '');
+    unrTile(b);
   $('budgetCard').removeAttribute('aria-busy');
   animateBudget(b.remaining);
   renderOwed();
+}
+/** ダッシュボードの「立替未完了」：会の口座からまだ受け取っていない立替（一次＋さらに立替）の合計。タップで履歴の「立替未完了」へ */
+function unrTile(b) {
+  var p = 0, x = 0;
+  S.events.forEach(function (e) {
+    if (Number(e.fiscalYear) !== S.fy || e.status === 'void') return;
+    if (!e.reimbursed && Number(e.subsidy) > 0) p += Number(e.subsidy);
+    extraPending(e).forEach(function (y) { x += Number(y.amount || 0); });
+  });
+  var n = b.unreimbursedCount, v = b.unreimbursed;
+  return '<button type="button" class="unr' + (n ? '' : ' done') + '" id="unrTile" data-unrgo="1">' +
+    '<span class="grow"><span class="lb">🏦 立替未完了</span><b>' + yen_(v) + '円</b>' +
+    '<small>' + (n ? n + '件' + (x ? '（支払人へ ' + yen_(p) + '円・さらに立替 ' + yen_(x) + '円）' : '') : 'すべて受け取り済み') + '</small></span>' +
+    (n ? '<span class="go">一覧 ›</span>' : ic('check')) + '</button>';
 }
 /** 予算グラフを伸ばし、残額を前回の値から数え上げる（インフォグラフィック風の動き） */
 function animateBudget(remaining) {
@@ -5027,6 +5044,7 @@ document.addEventListener('click', function (e) {
   if (d.ix) { ixAction(d.ix); return; }
   if (d.impchk) { setImportCheckedUI(d.impchk, d.flag === '1'); return; }
   if (d.impgo) { setHF('impun'); go('history'); return; }
+  if (d.unrgo) { if (!$('unrTile').classList.contains('done')) { setHF('unreimb'); S.month = 0; fillFilters(); go('history'); } return; }
   if (d.void) { openDelete(d.void); return; }
   if (d.unvoid) { call('restoreEvent', d.unvoid).then(function (r) { upsertEvent(r.event); renderHistory(); renderBudget(); toast('元に戻しました'); }).catch(function (err) { toast(err.message, true); }); return; }
   if (d.xadd) { openExtraAdd(d.xadd); return; }
@@ -5431,7 +5449,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.2.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.3.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
