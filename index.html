@@ -130,6 +130,12 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .chip .g{font-size:12px;color:var(--sub);margin-left:3px;font-weight:500}
 .chip .amt{font-size:12px;margin-left:5px;font-weight:700;font-variant-numeric:tabular-nums}
 .chip .pd{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px;background:var(--green-soft);color:var(--green)}
+/* 名簿：名前の横の会費のボタン（まだ → 入金報告 → 入金確認） */
+.mw{display:inline-flex;align-items:center;gap:3px;max-width:100%}
+.feeb{border:1.5px solid transparent;border-radius:999px;min-height:40px;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.feeb:active{transform:scale(.96)}
+.feeb.ng{background:var(--warn-soft);color:var(--warn)}.feeb.rp2{background:var(--blue-soft);color:var(--blue);border-color:var(--blue)}.feeb.ok{background:var(--green-soft);color:var(--green)}
+.chip .fee.rp2,.rp.rp2{background:var(--blue-soft);color:var(--blue)}
 .chip .fee{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px}
 .chip .fee.ok{background:var(--green-soft);color:var(--green)}.chip .fee.ng{background:var(--warn-soft);color:var(--warn)}
 .chip .pn{font-size:10.5px;font-weight:700;color:var(--new);margin-left:4px;opacity:.8}
@@ -585,6 +591,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
     <div class="card">
       <label class="switch" style="padding-top:0"><input type="checkbox" id="byGrade" checked> 学年ごとに表示</label>
       <div class="hint">タップ＝編集（氏名・学年・休止）。<b>長押し</b>か右上の「選択・削除」で複数選んでまとめて削除、＋で追加。学年は<span class="fyName"></span>のもの。「新入生」は人ではなく<b>食事会ごと</b>に、記録画面で参加者を長押しして付けます。</div>
+      <div class="hint" id="feeHint" style="display:none">名前の横の<b>会費</b>：1回押すと<b>入金報告</b>、もう1回押すと<b>入金確認✓</b>（通帳で確認した）。</div>
       <div class="chips" id="memChips"></div>
     </div>
     <div class="sechead w-only">追加・読み込み</div>
@@ -1266,7 +1273,19 @@ function feeSettings_(rec) {
   f = f || {};
   var num = function (v, d) { var n = toInt_(v); return n === null || n < 0 ? d : n; };
   return { enabled: f.enabled !== false, joinFee: num(f.joinFee, 3000), renewFee: num(f.renewFee, 0), overrides: f.overrides && typeof f.overrides === 'object' ? f.overrides : {},
-    paid: f.paid && typeof f.paid === 'object' ? f.paid : {} };   // paid：{会員ID: 納めた日}（入会費・継続費を受け取ったか）
+    // 2段階：reported＝入金報告のあった日、paid＝通帳で入金を確認した日（{会員ID: 日付}）。paid だけの人（v3.7 までの「受取済」）は確認済みとして扱う
+    reported: f.reported && typeof f.reported === 'object' ? f.reported : {},
+    paid: f.paid && typeof f.paid === 'object' ? f.paid : {} };
+}
+function setFeeStates_(fs, status, today) {
+  var rp = Object.assign({}, fs.reported), pd = Object.assign({}, fs.paid);
+  Object.keys(status || {}).forEach(function (id) {
+    var v = status[id];
+    if (v === 'paid') { rp[id] = rp[id] || today; pd[id] = pd[id] || today; }
+    else if (v === 'reported') { rp[id] = rp[id] || pd[id] || today; delete pd[id]; }
+    else { delete rp[id]; delete pd[id]; }
+  });
+  return { reported: rp, paid: pd };
 }
 function computeFees_(rec, events, members) {
   var fs = feeSettings_(rec), fy = Number(rec.fiscalYear), wasNew = {};
@@ -1282,13 +1301,16 @@ function computeFees_(rec, events, members) {
     var ov = fs.overrides[m.id];
     var cat = ov === 'new' || ov === 'renew' || ov === 'none' ? ov : auto;
     if (cat === 'renew' && fs.renewFee <= 0 && !ov) cat = 'none';
-    rows.push({ id: m.id, name: m.name, cat: cat, auto: cat === auto && !ov, guest: guest, wasNew: !!wasNew[m.id], paid: cat !== 'none' && !!fs.paid[m.id], paidAt: fs.paid[m.id] || '' });
+    var paid = cat !== 'none' && !!fs.paid[m.id], rep = cat !== 'none' && !paid && !!fs.reported[m.id];
+    rows.push({ id: m.id, name: m.name, cat: cat, auto: cat === auto && !ov, guest: guest, wasNew: !!wasNew[m.id], paid: paid, paidAt: fs.paid[m.id] || '',
+      reportedAt: fs.reported[m.id] || '', state: paid ? 'paid' : rep ? 'reported' : '' });   // state：''＝まだ／reported＝入金報告あり（通帳の確認待ち）／paid＝入金確認済み
   });
   var n = rows.filter(function (r) { return r.cat === 'new'; }).length, k = rows.filter(function (r) { return r.cat === 'renew'; }).length;
   var paidRows = rows.filter(function (r) { return r.paid; });
   var paidIncome = paidRows.reduce(function (a, r) { return a + (r.cat === 'new' ? fs.joinFee : fs.renewFee); }, 0);
   return { enabled: fs.enabled, joinFee: fs.joinFee, renewFee: fs.renewFee, rows: rows, newCount: n, renewCount: k, income: n * fs.joinFee + k * fs.renewFee,
-    paidCount: paidRows.length, unpaidCount: n + k - paidRows.length, paidIncome: paidIncome };
+    paidCount: paidRows.length, unpaidCount: n + k - paidRows.length, paidIncome: paidIncome,   // unpaidCount：まだ＋報告あり（通帳で確認していない人）
+    reportedCount: rows.filter(function (r) { return r.state === 'reported'; }).length };
 }
 </script>
 <script>
@@ -1388,9 +1410,9 @@ var EN_PHRASES = [
   ['今日は食事会の記録日です。まだ記録がありません。', 'Today is a meal day. Nothing has been recorded yet.'], ['前回と同じ', 'Same as last time'], ['支払人', 'Payer'], ['店名・金額', 'Restaurant & amount'],
   ['領収書', 'Receipt'], ['撮る', 'Camera'], ['助成金', 'Subsidy'], ['今回の助成金', 'Subsidy this time'], ['あとででOK', 'Optional'], ['食事会の写真', 'Meal photos'], ['精算・支払いの確認', 'Settlement & payments'],
   ['会の口座へ入金する額', 'Amount to deposit to the club account'], ['保存済みの領収書 ', 'Saved receipts: '], ['枚（タップで大きく見る）', ' (tap to enlarge)'],
-  ['🏦 口座へ入金待ち', '🏦 To deposit'], ['💴 入会費 未受取', '💴 Fees not received'], ['すべて入金済み', 'All deposited'], ['件（会の口座で払った食事会）', ' (club-paid meals)'], ['口座へ入金まだ', 'Not deposited'],
+  ['🏦 口座へ入金待ち', '🏦 To deposit'], ['💴 入会費 未確認', '💴 Fees to confirm'], ['すべて入金確認済み', 'All confirmed'], ['会費 未確認', 'Fee not confirmed'], ['通帳の確認待ち', 'To check in the passbook'], ['会費 未', 'Fee due'], ['入金報告', 'Reported'], ['入金確認✓', 'Confirmed ✓'], ['すべて入金済み', 'All deposited'], ['件（会の口座で払った食事会）', ' (club-paid meals)'], ['口座へ入金まだ', 'Not deposited'],
   ['会の口座へ入金済みにする', 'Mark as deposited'], ['入金を「まだ」に戻す', 'Mark as not deposited'], ['集める人を選択', 'Choose the collector'], ['集める人', 'Collector'], ['会の口座', 'Club account'], ['口座へ入金', 'Deposit'],
-  ['今年度の', 'This year: '], ['入会費まだ', 'Fee unpaid'], ['入会者', 'New members'], ['留学生', 'International'], ['名簿 ›', 'Roster ›'], ['入金済み', 'Deposited'],
+  ['今年度の', 'This year: '], ['入会者', 'New members'], ['留学生', 'International'], ['名簿 ›', 'Roster ›'], ['入金済み', 'Deposited'],
   ['全員確認済み', 'All confirmed'], ['を完了にしました', ' marked done'], ['全員の確認が済みました。「完了」を押すとホームから消えます。', 'Everyone is confirmed. Tap “Done” to remove this from Home.'], ['完了', 'Done'], ['立替完了', 'Reimbursed'], ['立替未完了', 'Not reimbursed'], ['すべて受け取り済み', 'All received'], ['支払人へ ', 'to payers '], ['さらに立替 ', 'extra advances '], ['一覧 ›', 'List ›'], ['タップで完了', 'tap to complete'], ['会計チェック', 'Audit'], ['次にすること', 'Next step'], ['名簿にない人を追加（体験者など）', 'Add someone not on the list (guests, etc.)'],
   ['名前で絞り込み', 'Filter by name'], ['店名・参加者で検索', 'Search restaurants and members'], ['条件で絞る', 'Filter'], ['全期間', 'All months'], ['新歓', 'Welcome'], ['定活', 'Regular'], ['新入生', 'Freshman']
 ];
@@ -1450,7 +1472,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '3.7.0';
+var APP_VERSION_UI = '3.8.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
 function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
@@ -1685,13 +1707,15 @@ function frequency() {
 }
 
 /** 会員チップ。role: att / pay / paid / roster / hpaid / view */
+/** 会費の入金の段階：まだ → 入金報告（本人から「払った」と聞いた）→ 入金確認（通帳で確かめた） */
+var FEE_ST = { '': { cls: 'ng', label: '会費 未' }, reported: { cls: 'rp2', label: '入金報告' }, paid: { cls: 'ok', label: '入金確認✓' } };
 function chip(m, role, opt) {
   opt = opt || {};
   var cls = 'chip ' + (role === 'pay' || role === 'adv' ? 'payer ' : role === 'paid' || role === 'hpaid' ? 'paid ' : '') + (opt.on ? 'on ' : '') + (opt.rep ? 'rep ' : '') + (m.kind === 'guest' ? 'guest ' : '') + (opt.off ? 'off' : '');
   var tag = opt.isNew ? '<span class="t">新</span>' : (opt.prevNew ? '<span class="pn">前回新</span>' : '');
   var g = opt.grade ? '<span class="g">' + esc(opt.grade) + '</span>' : '';
   var amt = (opt.amt !== undefined ? '<span class="amt">' + esc(opt.amt) + '</span>' : '') + (opt.paidMark ? '<span class="pd">' + esc(opt.paidMark) + '</span>' : '') +
-    (opt.fee ? '<span class="fee ' + (opt.fee === 'paid' ? 'ok' : 'ng') + '">' + (opt.fee === 'paid' ? '入会費✓' : '入会費 未') + '</span>' : '');
+    (opt.fee ? '<span class="fee ' + FEE_ST[opt.fee === 'unpaid' ? '' : opt.fee].cls + '">' + FEE_ST[opt.fee === 'unpaid' ? '' : opt.fee].label + '</span>' : '');
   return '<button type="button" class="' + cls + '" data-mid="' + esc(m.id) + '" data-role="' + role + '"' + (opt.eid ? ' data-eid="' + esc(opt.eid) + '"' : '') +
     ' data-fy="' + esc(opt.fy || '') + '" aria-pressed="' + (opt.on ? 'true' : 'false') + '">' + esc(m.name) + g + tag + amt + '</button>';
 }
@@ -2432,14 +2456,14 @@ function depTile(b) {
     '<span class="grow"><span class="lb">🏦 口座へ入金待ち</span><b>' + yen_(b.undeposited) + '円</b>' +
     '<small>' + (n ? n + '件（会の口座で払った食事会）' : 'すべて入金済み') + '</small></span>' + (n ? '<span class="go">一覧 ›</span>' : ic('check')) + '</button>';
 }
-/** ダッシュボードの「入会費 未受取」：会費の対象（新メンバー・継続）で、まだ受け取っていない人。タップで名簿の「入会費まだ」へ */
+/** ダッシュボードの「入会費 未確認」：会費の対象（新メンバー・継続）で、通帳で入金を確認していない人（まだ＋入金報告あり）。タップで名簿の「会費 未確認」へ */
 function feeTile(b) {
   var f; try { f = computeFees_(fyRec(S.fy), S.events, S.members); } catch (e) { return ''; }
   if (!f.newCount && !f.renewCount) return '';
-  var n = f.unpaidCount, v = f.income - f.paidIncome;
+  var n = f.unpaidCount, v = f.income - f.paidIncome, rp = f.reportedCount;
   return '<button type="button" class="unr' + (n ? '' : ' done') + '" id="feeTile" data-feego="1">' +
-    '<span class="grow"><span class="lb">💴 入会費 未受取</span><b>' + yen_(v) + '円</b>' +
-    '<small>' + (n ? n + '人（受け取り済み ' + f.paidCount + '人）' : 'すべて受け取り済み（' + f.paidCount + '人）') + '</small></span>' + '<span class="go">名簿 ›</span></button>';
+    '<span class="grow"><span class="lb">💴 入会費 未確認</span><b>' + yen_(v) + '円</b>' +
+    '<small>' + (n ? 'まだ ' + (n - rp) + '人・報告あり ' + rp + '人（確認済み ' + f.paidCount + '人）' : 'すべて入金確認済み（' + f.paidCount + '人）') + '</small></span>' + '<span class="go">名簿 ›</span></button>';
 }
 /** 予算グラフを伸ばし、残額を前回の値から数え上げる（インフォグラフィック風の動き） */
 function animateBudget(remaining) {
@@ -2981,32 +3005,42 @@ function refreshReimb() { renderBudget(); if (S.view === 'history') renderHistor
 /* =====================================================================
  * 名簿
  * ===================================================================== */
-// new：その年度の入会者（会費の「入会（新メンバー）」の人）。feeun：会費の対象で、まだ受け取っていない人
-var MF = [['all', '全員'], ['regular', '正規会員'], ['new', '入会者'], ['feeun', '入会費まだ'], ['guest', '体験者'], ['inactive', '休止中']];
+// new：その年度の入会者（会費の「入会（新メンバー）」の人）。feeun：会費の対象で、通帳で確認していない人（まだ＋報告あり）。feerep：そのうち入金報告があり、通帳の確認を待っている人
+var MF = [['all', '全員'], ['regular', '正規会員'], ['new', '入会者'], ['feeun', '会費 未確認'], ['feerep', '通帳の確認待ち'], ['guest', '体験者'], ['inactive', '休止中']];
 function renderMembers() {
   var q = normalize_($('memSearch').value), fy = S.fy;
-  var cnt = { all: 0, regular: 0, guest: 0, inactive: 0, 'new': 0, feeun: 0 };
+  var cnt = { all: 0, regular: 0, guest: 0, inactive: 0, 'new': 0, feeun: 0, feerep: 0 };
   var feeAll = {}; try { computeFees_(fyRec(fy), S.events, S.members).rows.forEach(function (r) { feeAll[r.id] = r; }); } catch (e) { feeAll = {}; }
   var isJoin = function (m) { var r = feeAll[m.id]; return !!r && r.cat === 'new'; };
   var isFeeUn = function (m) { var r = feeAll[m.id]; return !!r && r.cat !== 'none' && !r.paid; };
-  liveMembers().forEach(function (m) { if (isJoin(m)) cnt['new']++; if (isFeeUn(m)) cnt.feeun++; if (!m.active) { cnt.inactive++; return; } cnt.all++; if (m.kind === 'guest') cnt.guest++; else cnt.regular++; });
+  var isFeeRep = function (m) { var r = feeAll[m.id]; return !!r && r.state === 'reported'; };
+  var keep = S.feeKeep || {};   // この絞り込みのまま会費のボタンを押した人は、確認済みになっても並びから消さない（絞り込みを変えるまで）
+  liveMembers().forEach(function (m) { if (isJoin(m)) cnt['new']++; if (isFeeUn(m)) cnt.feeun++; if (isFeeRep(m)) cnt.feerep++; if (!m.active) { cnt.inactive++; return; } cnt.all++; if (m.kind === 'guest') cnt.guest++; else cnt.regular++; });
   var curFy = fyOfDate(S.today), fyWord = fy === curFy ? '今年度の' : fy + '年度の';
-  $('memFilters').innerHTML = MF.filter(function (f) { return (f[0] !== 'new' && f[0] !== 'feeun') || cnt[f[0]] || S.memFilter === f[0]; }).map(function (f) {
+  $('memFilters').innerHTML = MF.filter(function (f) { return (f[0] !== 'new' && f[0] !== 'feeun' && f[0] !== 'feerep') || cnt[f[0]] || S.memFilter === f[0]; }).map(function (f) {
     return '<button type="button" class="sug' + (S.memFilter === f[0] ? ' on' : '') + '" data-mf="' + f[0] + '">' + (f[0] === 'new' ? fyWord : '') + f[1] + ' ' + cnt[f[0]] + '</button>';
   }).join('');
   var list = sortedMembers(liveMembers()).filter(function (m) {
     if (q && normalize_(m.name + ' ' + (m.fullName || '')).indexOf(q) < 0) return false;
     if (S.memFilter === 'new') return isJoin(m);
-    if (S.memFilter === 'feeun') return isFeeUn(m);
+    if (S.memFilter === 'feeun') return isFeeUn(m) || !!keep[m.id];
+    if (S.memFilter === 'feerep') return isFeeRep(m) || !!keep[m.id];
     if (S.memFilter === 'inactive') return !m.active;
     if (!m.active) return false;
     if (S.memFilter === 'guest') return m.kind === 'guest';
     if (S.memFilter === 'regular') return m.kind !== 'guest';
     return true;
   });
-  // 入会費：その年度の会費の対象（新メンバー・継続）の人に「入会費✓」「入会費 未」
-  var feeRows = {}; try { computeFees_(fyRec(fy), S.events, S.members).rows.forEach(function (r) { if (r.cat !== 'none') feeRows[r.id] = r; }); } catch (e) { feeRows = {}; }
-  var chipOf = function (m) { var st2 = stat(m.id, fy), fr = feeRows[m.id]; return chip(m, 'roster', { grade: $('byGrade').checked ? '' : st2.grade, off: !m.active && !S.memSel[m.id], on: !!S.memSel[m.id], fy: fy, fee: fr ? (fr.paid ? 'paid' : 'unpaid') : '' }); };
+  // 会費：その年度の会費の対象（新メンバー・継続）の人の名前の横に、入金の段階。管理者はボタン（押すと次の段階へ）、ほかの人・選択モードでは表示だけ
+  var feeBtn = S.me.role === 'admin' && !S.memSelect;
+  $('feeHint').style.display = feeBtn && Object.keys(feeAll).some(function (k) { return feeAll[k].cat !== 'none'; }) ? '' : 'none';
+  var chipOf = function (m) {
+    var st2 = stat(m.id, fy), fr = feeAll[m.id] && feeAll[m.id].cat !== 'none' ? feeAll[m.id] : null;
+    var c = chip(m, 'roster', { grade: $('byGrade').checked ? '' : st2.grade, off: !m.active && !S.memSel[m.id], on: !!S.memSel[m.id], fy: fy, fee: fr && !feeBtn ? fr.state || 'unpaid' : '' });
+    if (!fr || !feeBtn) return c;
+    var s3 = FEE_ST[fr.state];
+    return '<span class="mw">' + c + '<button type="button" class="feeb ' + s3.cls + '" data-feetap="' + esc(m.id) + '" data-st="' + fr.state + '" aria-label="' + esc(m.name) + 'さんの会費：' + s3.label + '">' + s3.label + '</button></span>';
+  };
   var head = function (label, n) { return '<div class="ghead">' + esc(label) + '<span>' + n + '人</span></div>'; };
   var guests = list.filter(function (m) { return m.kind === 'guest'; }), regs = list.filter(function (m) { return m.kind !== 'guest'; });
   var guestHtml = guests.length && S.memFilter !== 'guest' ? '<div style="width:100%;margin-top:6px">' + head('未入会（体験者）', guests.length) + '<div class="chips">' + guests.map(chipOf).join('') + '</div></div>' : '';
@@ -3034,37 +3068,58 @@ function renderMemBar() {
   $('memBar').classList.toggle('on', on);
   if (on) { $('memBarSum').innerHTML = n ? '<b>' + n + '</b>人を選択中' : '名前をタップして選ぶ'; $('memDel').disabled = !n; $('memFee').disabled = !n; $('memFee').style.display = S.me.role === 'admin' ? '' : 'none'; }
 }
-/** 名簿から入会費の受け取りを記録（右クリックのメニュー・選んでまとめて）。会費の対象でない人は新メンバー（入会費の対象）にもする */
-function feeMark(ids, paid) {
-  var f = computeFees_(fyRec(S.fy), S.events, S.members), cat = {}; f.rows.forEach(function (r) { cat[r.id] = r.cat; });
-  var ov = {}, pd = {};
-  ids.forEach(function (id) { if (paid && cat[id] === 'none') ov[id] = 'new'; pd[id] = !!paid; });
+/** 会費の入金の段階を記録（名前の横のボタン・右クリックのメニュー・選んでまとめて）。state：''（まだ）／reported（入金報告）／paid（通帳で入金確認）。
+ *  会費の対象でない人は新メンバー（入会費の対象）にもする。「元に戻す」で押す前の段階に戻る */
+function feeMark(ids, state) {
+  var f = computeFees_(fyRec(S.fy), S.events, S.members), row = {}; f.rows.forEach(function (r) { row[r.id] = r; });
+  var ov = {}, st = {}, ov0 = {}, st0 = {}, fs = feeSettings_(fyRec(S.fy)), fy = S.fy;
+  ids.forEach(function (id) {
+    if (state && row[id] && row[id].cat === 'none') { ov[id] = 'new'; ov0[id] = fs.overrides[id] || ''; }
+    st[id] = state; st0[id] = fs.paid[id] ? 'paid' : fs.reported[id] ? 'reported' : '';
+  });
   var names = ids.map(function (id) { var m = member(id); return m ? m.name : ''; }).filter(String);
-  return saveFees({ overrides: ov, paid: pd }, (names.length > 3 ? names.length + '人' : names.join('・') + 'さん') + 'を「入会費 ' + (paid ? '受取済' : 'まだ') + '」にしました');
+  var msg = (names.length > 3 ? names.length + '人' : names.join('・') + 'さん') + '：' + (state === 'paid' ? '入金確認（通帳で確認）にしました' : state === 'reported' ? '入金報告にしました' : '会費を「まだ」に戻しました');
+  return saveFees({ overrides: ov, status: st }, msg, function () { if (S.fy !== fy) throw new Error('年度を戻してからやり直してください'); return saveFees({ overrides: ov0, status: st0 }, '元に戻しました', null, true); });
+}
+/** 名前の横の会費のボタン：1回目＝入金報告、2回目＝入金確認。確認済みをもう一度押したら、戻すかどうかを聞く（うっかり消さない） */
+function feeTap(id) {
+  var r = computeFees_(fyRec(S.fy), S.events, S.members).rows.filter(function (x) { return x.id === id; })[0]; if (!r || S.me.role !== 'admin') return;
+  S.feeKeep = S.feeKeep || {}; S.feeKeep[id] = 1;
+  if (r.state !== 'paid') { feeMark([id], r.state === 'reported' ? 'paid' : 'reported'); return; }
+  openSheet('<h3>' + esc(r.name) + 'さんの会費</h3><div class="hint">' + (r.reportedAt ? '入金報告：' + esc(r.reportedAt) + '<br>' : '') + '通帳で入金確認：' + esc(r.paidAt) + '</div>' +
+    '<button type="button" class="btn sec full" id="ftRep">「入金報告」に戻す</button><button type="button" class="btn sec full" id="ftNone" style="margin-top:8px">「まだ」に戻す</button>' +
+    '<div class="acts"><button type="button" class="btn" id="ftNo">このまま</button></div>');
+  $('ftNo').onclick = closeSheet;
+  $('ftRep').onclick = function () { closeSheet(); feeMark([id], 'reported'); };
+  $('ftNone').onclick = function () { closeSheet(); feeMark([id], ''); };
 }
 function feeBulkUI(ids) {
   var names = ids.map(function (id) { var m = member(id); return m ? m.name : ''; }).filter(String);
   openSheet('<h3>' + S.fy + '年度の入会費（' + ids.length + '人）</h3><div class="hint">' + esc(names.slice(0, 15).join('、')) + (names.length > 15 ? ' ほか' : '') + '<br>会費の対象でない人は、新メンバー（入会費の対象）にもします。</div>' +
-    '<div class="acts"><button type="button" class="btn sec" id="fbNo">まだに戻す</button><button type="button" class="btn" id="fbYes">' + ic('check') + '全員 入金済みにする</button></div>');
-  $('fbYes').onclick = function () { closeSheet(); feeMark(ids, true); S.memSel = {}; S.memSelect = false; renderMembers(); };
-  $('fbNo').onclick = function () { closeSheet(); feeMark(ids, false); S.memSel = {}; S.memSelect = false; renderMembers(); };
+    '<button type="button" class="btn sec full" id="fbRep">全員「入金報告」にする</button><button type="button" class="btn full" id="fbYes" style="margin-top:8px">' + ic('check') + '全員「入金確認」にする（通帳で確認した）</button>' +
+    '<div class="acts"><button type="button" class="btn gray" id="fbNo">まだに戻す</button><button type="button" class="btn gray" id="fbClose">閉じる</button></div>');
+  var run = function (state) { return function () { closeSheet(); S.memSel = {}; S.memSelect = false; feeMark(ids, state); renderMembers(); }; };
+  $('fbRep').onclick = run('reported'); $('fbYes').onclick = run('paid'); $('fbNo').onclick = run(''); $('fbClose').onclick = closeSheet;
 }
 /** 名簿で右クリック（パソコン）：入会費の受け取り・編集・選んでまとめて */
 function openRosterMenu(id) {
   var m = member(id); if (!m) return;
   var admin = S.me.role === 'admin', fr = computeFees_(fyRec(S.fy), S.events, S.members).rows.filter(function (r) { return r.id === id; })[0];
-  var paid = fr && fr.cat !== 'none' && fr.paid;
+  var fst = fr && fr.cat !== 'none' ? fr.state : '';
   var row = function (act, icon, color, label, sub) { return '<button type="button" class="grow-row" data-rm="' + act + '"><span class="sicon" style="background:' + color + '">' + ic(icon) + '</span><span class="tx"><span class="l">' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span></span></button>'; };
-  openSheet('<h3>' + esc(m.name) + '</h3><div class="muted" style="margin-bottom:10px">' + (m.kind === 'guest' ? '未入会（体験者）' : '会員') + (fr && fr.cat !== 'none' ? '・入会費 ' + (paid ? '受取済' : 'まだ') : '') + '</div><div class="glist">' +
-    (admin ? row(paid ? 'feeoff' : 'feeon', 'yen', paid ? 'var(--i-gray)' : 'var(--i-green)', paid ? '入会費を「まだ」に戻す' : '入会費を受け取った（入金済み）', S.fy + '年度') : '') +
+  openSheet('<h3>' + esc(m.name) + '</h3><div class="muted" style="margin-bottom:10px">' + (m.kind === 'guest' ? '未入会（体験者）' : '会員') + (fr && fr.cat !== 'none' ? '・会費 ' + (fst ? FEE_ST[fst].label : 'まだ') : '') + '</div><div class="glist">' +
+    (admin && !fst ? row('feerep', 'yen', 'var(--i-blue)', '会費の入金報告があった', S.fy + '年度') : '') +
+    (admin && fst !== 'paid' ? row('feeon', 'yen', 'var(--i-green)', '会費の入金を通帳で確認した', S.fy + '年度') : '') +
+    (admin && fst === 'paid' ? row('feerep', 'yen', 'var(--i-gray)', '会費を「入金報告」に戻す', S.fy + '年度') : '') +
+    (admin && fst ? row('feeoff', 'yen', 'var(--i-gray)', '会費を「まだ」に戻す', S.fy + '年度') : '') +
     row('edit', 'doc', 'var(--i-blue)', '編集', '名前・学年・未入会・休止') +
-    row('select', 'check', 'var(--i-indigo)', '選んでまとめて操作', '入会費の入金済み・削除') + '</div>' +
+    row('select', 'check', 'var(--i-indigo)', '選んでまとめて操作', '会費の入金報告・入金確認・削除') + '</div>' +
     '<div class="acts"><button type="button" class="btn sec" id="rmNo">閉じる</button></div>');
   $('rmNo').onclick = closeSheet;
   $('sheet').querySelectorAll('[data-rm]').forEach(function (b) {
     b.onclick = function () {
       var a = b.dataset.rm; closeSheet();
-      if (a === 'feeon' || a === 'feeoff') feeMark([id], a === 'feeon');
+      if (a === 'feeon' || a === 'feeoff' || a === 'feerep') feeMark([id], a === 'feeon' ? 'paid' : a === 'feerep' ? 'reported' : '');
       else if (a === 'edit') setTimeout(function () { openMember(id); }, 320);
       else if (a === 'select') { S.memSelect = true; S.memSel = {}; S.memSel[id] = 1; renderMembers(); }
     };
@@ -3225,7 +3280,8 @@ function openMember(id) {
     (function () {
       var fr = computeFees_(fyRec(fy), S.events, S.members).rows.filter(function (r) { return r.id === id && r.cat !== 'none'; })[0];
       if (!fr) return '';
-      return '<label class="switch"><input type="checkbox" id="mFeePaid"' + (fr.paid ? ' checked' : '') + (S.me.role === 'admin' ? '' : ' disabled') + '> ' + fy + '年度の' + (fr.cat === 'new' ? '入会費' : '継続費') + 'を受け取った' + (fr.paidAt ? '（' + esc(fr.paidAt) + '）' : '') + '</label>';
+      return '<label class="f" for="mFeeSt">' + fy + '年度の' + (fr.cat === 'new' ? '入会費' : '継続費') + '</label><select id="mFeeSt" class="in" data-was="' + fr.state + '"' + (S.me.role === 'admin' ? '' : ' disabled') + '>' +
+        [['', 'まだ'], ['reported', '入金報告あり' + (fr.reportedAt ? '（' + esc(fr.reportedAt) + '）' : '')], ['paid', '入金確認済み（通帳で確認）' + (fr.paidAt ? '（' + esc(fr.paidAt) + '）' : '')]].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === fr.state ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
     })() +
     '<label class="switch"><input type="checkbox" id="mActive"' + (m.active ? ' checked' : '') + '> 名簿に表示（外すと休止）</label>' +
     '<label class="f">メモ</label><input type="text" id="mNote" value="' + esc(m.note || '') + '">' +
@@ -3234,8 +3290,8 @@ function openMember(id) {
   $('mCancel').onclick = closeSheet;
   $('mDelete').onclick = function () { closeSheet(); setTimeout(function () { deleteMembersUI([id]); }, 320); };
   $('mSave').onclick = function () {
-    var fpb = $('mFeePaid');
-    if (fpb && !fpb.disabled && fpb.checked !== fpb.defaultChecked) { var pdm = {}; pdm[id] = fpb.checked; saveFees({ paid: pdm }, fpb.checked ? '入会費を受け取りました' : '入会費を「まだ」に戻しました'); }
+    var fsel = $('mFeeSt');
+    if (fsel && !fsel.disabled && fsel.value !== fsel.dataset.was) { feeMark([id], fsel.value); fsel.dataset.was = fsel.value; }
     var name = $('mName').value.trim().replace(/\s+/g, ' ');
     if (!name) { toast('名前を入力してください', true); return; }
     if (S.members.some(function (x) { return x.name === name && x.id !== id; })) { toast('同じ表示名の会員がいます。名字＋名前の頭文字などで区別してください', true); return; }
@@ -3762,7 +3818,7 @@ function renderFeeBox() {
     '<div class="row"><div class="grow"><label class="f" for="feeJoin">入会費（1人・円）</label><input type="text" inputmode="numeric" id="feeJoin" value="' + fs.joinFee + '"' + dis + '></div>' +
     '<div class="grow"><label class="f" for="feeRenew">継続費（1人・円。0＝集めない）</label><input type="text" inputmode="numeric" id="feeRenew" value="' + fs.renewFee + '"' + dis + '></div></div>' +
     '<div class="notice info" id="feeSum">新メンバー ' + f.newCount + '人 × ' + yen_(f.joinFee) + '円' + (f.renewFee > 0 ? ' ＋ 継続 ' + f.renewCount + '人 × ' + yen_(f.renewFee) + '円' : '') + ' ＝ <b>' + yen_(f.income) + '円</b>' + (fs.enabled ? '' : '（残り金額には入れていません）') + '</div>' +
-    (f.newCount + f.renewCount ? '<div class="hint">受け取り済み ' + f.paidCount + '人・' + yen_(f.paidIncome) + '円／まだ ' + f.unpaidCount + '人</div>' : '') +
+    (f.newCount + f.renewCount ? '<div class="hint">入金確認済み ' + f.paidCount + '人・' + yen_(f.paidIncome) + '円／入金報告あり ' + f.reportedCount + '人／まだ ' + (f.unpaidCount - f.reportedCount) + '人</div>' : '') +
     '<button type="button" class="btn sec full" id="feeList">' + ic('people') + '会費の対象の人と受け取りを確かめる・足す</button>' +
     (admin ? '<div class="sechead" style="margin:16px 0 6px">入会フォーム</div><div class="hint" style="margin-top:0">Googleフォームの入会フォームの回答（スプレッドシート）を登録しておくと、「回答を読み込む」で名簿に追加し、新メンバー（入会費の対象）にできます。</div>' +
       '<div class="row"><input type="text" id="efUrl" class="grow" placeholder="回答のスプレッドシートのURL" value="' + esc(S.entryFormUrl || '') + '" autocomplete="off" data-nofocus="1"><button type="button" class="btn sm sec" id="efSave">登録</button></div>' +
@@ -3778,42 +3834,49 @@ function renderFeeBox() {
     saveFees({ enabled: $('feeOn').checked, joinFee: $('feeJoin').value.trim(), renewFee: $('feeRenew').value.trim() }, '会費の設定を保存しました');
   };
 }
-/** 保存：画面をすぐ変え、保存は裏で（失敗したら元に戻す） */
-function saveFees(input, msg) {
+/** 保存：画面をすぐ変え、保存は裏で（失敗したら元に戻す）。undo を渡すと「元に戻す」付き。rethrow：失敗を呼び出し元にも知らせる。
+ *  続けて押したとき（入金報告 → すぐ入金確認）に、先の返事で画面が古い状態に戻らないよう、最後の保存の返事だけを画面に入れる */
+var FEE_SEQ = 0, FEE_Q = Promise.resolve();   // FEE_Q：押した順に1つずつ送る（入金確認のあとに入金報告が届いて、確認が消えるのを防ぐ）
+function saveFees(input, msg, undo, rethrow) {
+  var seq = ++FEE_SEQ, redraw = function () { renderFeeBox(); renderBudget(); if (S.view === 'members') renderMembers(); };
   var fy = S.fy, i = S.fys.findIndex(function (r) { return Number(r.fiscalYear) === fy; });
   var oldRec = i >= 0 ? S.fys[i] : null, rec = Object.assign({}, fyRec(fy)), cur = feeSettings_(rec);
   var toInt = function (v, d) { var n = toInt_(v); return n === null ? d : n; };
   var ov = Object.assign({}, cur.overrides);
   Object.keys(input.overrides || {}).forEach(function (id) { var v = input.overrides[id]; if (v) ov[id] = v; else delete ov[id]; });
-  var pd = Object.assign({}, cur.paid);
-  Object.keys(input.paid || {}).forEach(function (id) { if (input.paid[id]) pd[id] = pd[id] || S.today; else delete pd[id]; });
+  var fst = setFeeStates_(cur, input.status, S.today);
   rec.feeSettings = { enabled: input.enabled === undefined ? cur.enabled : input.enabled, joinFee: input.joinFee === undefined ? cur.joinFee : toInt(input.joinFee, cur.joinFee),
-    renewFee: input.renewFee === undefined ? cur.renewFee : toInt(input.renewFee, cur.renewFee), overrides: ov, paid: pd };
+    renewFee: input.renewFee === undefined ? cur.renewFee : toInt(input.renewFee, cur.renewFee), overrides: ov, reported: fst.reported, paid: fst.paid };
   delete rec.isDefault;
   if (i >= 0) S.fys[i] = rec; else S.fys.push(rec);
-  renderFeeBox(); renderBudget(); if (S.view === 'members') renderMembers(); toast(msg);
-  return call('saveFeeSettings', fy, input).then(function (r) { S.fys = r.fiscalYears; renderFeeBox(); renderBudget(); if (S.view === 'members') renderMembers(); })
-    .catch(function (err) { if (oldRec) S.fys[i] = oldRec; else S.fys = S.fys.filter(function (r) { return r !== rec; }); renderFeeBox(); renderBudget(); toast('保存できませんでした：' + err.message, true); });
+  redraw(); if (undo) undoToast(msg, undo); else toast(msg);
+  var sent = FEE_Q.then(function () { return call('saveFeeSettings', fy, input); });
+  FEE_Q = sent.catch(function () {});
+  return sent.then(function (r) { if (seq !== FEE_SEQ) return; S.fys = r.fiscalYears; redraw(); })
+    .catch(function (err) {
+      if (seq === FEE_SEQ) { S.fys = S.fys.map(function (r) { return r === rec ? oldRec : r; }).filter(Boolean); redraw(); }
+      toast('保存できませんでした：' + err.message, true); if (rethrow) throw err;
+    });
 }
 /** 会費を納めた人の一覧：推測（新歓に参加した人）を確かめ、名簿から選んで足す・外す。名簿にいない人はここで追加できる */
 function openFeeList() {
   var fy = S.fy, admin = S.me.role === 'admin', draft = {}, draftPaid = {}, showAll = false;
   var draw = function () {
     var rec = Object.assign({}, fyRec(fy)), fs = feeSettings_(rec);
-    var pdm = Object.assign({}, fs.paid); Object.keys(draftPaid).forEach(function (k) { if (draftPaid[k]) pdm[k] = pdm[k] || S.today; else delete pdm[k]; });
-    rec.feeSettings = Object.assign({}, fs, { overrides: Object.assign({}, fs.overrides, draft), paid: pdm });
+    var fst = setFeeStates_(fs, draftPaid, S.today);
+    rec.feeSettings = Object.assign({}, fs, { overrides: Object.assign({}, fs.overrides, draft), reported: fst.reported, paid: fst.paid });
     Object.keys(rec.feeSettings.overrides).forEach(function (k) { if (!rec.feeSettings.overrides[k]) delete rec.feeSettings.overrides[k]; });
     var f = computeFees_(rec, S.events, S.members), q = normalize_($('fqQ') ? $('fqQ').value : '');
     var rows = f.rows.filter(function (r) { return (showAll || r.cat !== 'none') && (!q || normalize_(r.name).indexOf(q) >= 0); });
     var order = { 'new': 0, renew: 1, none: 2 };
     rows.sort(function (a, b) { return order[a.cat] - order[b.cat] || (a.name < b.name ? -1 : 1); });
-    $('fqSum').innerHTML = '新メンバー <b>' + f.newCount + '人</b>' + (f.renewFee > 0 ? '・継続 <b>' + f.renewCount + '人</b>' : '') + ' ＝ ' + yen_(f.income) + '円<br>受け取り済み <b>' + f.paidCount + '人</b>・まだ <b>' + f.unpaidCount + '人</b>';
+    $('fqSum').innerHTML = '新メンバー <b>' + f.newCount + '人</b>' + (f.renewFee > 0 ? '・継続 <b>' + f.renewCount + '人</b>' : '') + ' ＝ ' + yen_(f.income) + '円<br>入金確認済み <b>' + f.paidCount + '人</b>・入金報告あり <b>' + f.reportedCount + '人</b>・まだ <b>' + (f.unpaidCount - f.reportedCount) + '人</b>';
     $('fqAll').innerHTML = showAll ? '会費の対象の人だけ表示' : ic('plus') + '名簿から足す（食事会に来ていない新メンバーなど）';
     $('fqList').innerHTML = rows.map(function (r) {
       var tags = (r.guest ? '<span class="bd red">未入会</span> ' : '') + (r.wasNew ? '<span class="bd w">新歓に参加</span> ' : '') + (r.auto ? '' : '<span class="bd gray">手で変更</span>');
       var opts = ['new', 'renew', 'none'].filter(function (c) { return c !== 'renew' || f.renewFee > 0 || r.cat === 'renew'; });
       return '<div class="grow2"><span>' + esc(r.name) + ' ' + tags + (r.guest && r.cat !== 'none' ? '<br><span class="neg" style="font-size:12px">名簿では「体験者（未入会）」です。会費を納めていれば名簿も直してください</span>' : '') + '</span>' +
-        '<span class="row" style="gap:6px;flex-shrink:0">' + (r.cat !== 'none' ? '<button type="button" class="rp ' + (r.paid ? 'ok' : 'ng') + '" data-feepd="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + '>' + (r.paid ? ic('check') + '受取済' : '<span class="dot"></span>まだ') + '</button>' : '') +
+        '<span class="row" style="gap:6px;flex-shrink:0">' + (r.cat !== 'none' ? '<button type="button" class="rp ' + FEE_ST[r.state].cls + '" data-feepd="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + '>' + (r.state ? FEE_ST[r.state].label : '<span class="dot"></span>まだ') + '</button>' : '') +
         '<select class="in" data-feem="' + esc(r.id) + '"' + (admin ? '' : ' disabled') + ' style="width:auto">' + opts.map(function (c) { return '<option value="' + c + '"' + (c === r.cat ? ' selected' : '') + '>' + FEE_CAT[c] + '</option>'; }).join('') + '</select></span></div>';
     }).join('') || '<div class="muted">いません。「名簿の全員を表示」から足せます</div>';
     $('fqList').querySelectorAll('[data-feem]').forEach(function (sel) {
@@ -3823,10 +3886,10 @@ function openFeeList() {
       };
     });
     $('fqList').querySelectorAll('[data-feepd]').forEach(function (b) {
-      b.onclick = function () { var id = b.dataset.feepd, row = f.rows.filter(function (x) { return x.id === id; })[0]; draftPaid[id] = !(row && row.paid); draw(); };
+      b.onclick = function () { var id = b.dataset.feepd, row = f.rows.filter(function (x) { return x.id === id; })[0]; draftPaid[id] = { '': 'reported', reported: 'paid', paid: '' }[row ? row.state : '']; draw(); };
     });
   };
-  openSheet('<h3>' + fy + '年度 会費の対象と受け取り</h3><div class="hint">「新歓に参加」はアプリの記録から推測した人です。入会費を受け取ったら「まだ」を押して「受取済」にします。食事会に来ていない新メンバーは「名簿から足す」で選ぶか、名簿にいなければ下で追加します。</div>' +
+  openSheet('<h3>' + fy + '年度 会費の対象と受け取り</h3><div class="hint">「新歓に参加」はアプリの記録から推測した人です。「まだ」を押すと「入金報告」、もう一度押すと「入金確認✓」（通帳で確認した）、さらに押すと「まだ」に戻ります。食事会に来ていない新メンバーは「名簿から足す」で選ぶか、名簿にいなければ下で追加します。</div>' +
     '<div class="notice info" id="fqSum"></div><input type="search" id="fqQ" placeholder="名前で検索" autocomplete="off" data-nofocus="1">' +
     '<button type="button" class="btn sec sm" id="fqAll" style="margin:8px 0"></button><div id="fqList" style="max-height:44vh;overflow:auto"></div>' +
     (admin ? '<div class="row" style="margin-top:10px"><input type="text" id="fqNew" class="grow" placeholder="名簿にいない新メンバーの名前" autocomplete="off" enterkeyhint="done"><button type="button" class="btn sm sec" id="fqAdd">追加</button></div>' : '') +
@@ -3858,7 +3921,7 @@ function openFeeList() {
     if (S.members.some(function (m) { return /^tmp-/.test(m.id); })) { toast('名簿への追加が終わるまで少し待ってください', true); return; }
     var ov = {}; Object.keys(draft).forEach(function (k) { ov[k] = draft[k]; });
     var pd = Object.assign({}, draftPaid);
-    closeSheet(); if (Object.keys(ov).length || Object.keys(pd).length) saveFees({ overrides: ov, paid: pd }, '会費の対象と受け取りを保存しました');
+    closeSheet(); if (Object.keys(ov).length || Object.keys(pd).length) saveFees({ overrides: ov, status: pd }, '会費の対象と受け取りを保存しました');
   };
   draw();
 }
@@ -5112,7 +5175,7 @@ window.addEventListener('scroll', function () { $('hdr').classList.toggle('scrol
  * ===================================================================== */
 function go(v) {
   if (isMember() && /^(history|entry|members)$/.test(v)) v = 'home';   // 参加者には食事会の一覧・記録・名簿はない
-  if (v !== S.view) S.prevView = S.view;
+  if (v !== S.view) { S.prevView = S.view; S.feeKeep = {}; }
   S.view = v;
   document.querySelectorAll('.view').forEach(function (x) { x.classList.toggle('on', x.id === 'v-' + v); });
   document.querySelectorAll('nav.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.go === (v === 'entry' ? 'history' : v)); });
@@ -5195,7 +5258,7 @@ document.addEventListener('click', function (e) {
   if (d.impgo) { setHF('impun'); go('history'); return; }
   if (d.club) { toggleClub(); return; }
   if (d.depgo) { if (!$('depTile').classList.contains('done')) { setHF('undep'); S.month = 0; fillFilters(); go('history'); } return; }
-  if (d.feego) { S.memFilter = 'feeun'; go('members'); return; }
+  if (d.feego) { S.memFilter = 'feeun'; S.feeKeep = {}; go('members'); return; }
   if (d.unrgo) { if (!$('unrTile').classList.contains('done')) { setHF('unreimb'); S.month = 0; fillFilters(); go('history'); } return; }
   if (d.void) { openDelete(d.void); return; }
   if (d.unvoid) { call('restoreEvent', d.unvoid).then(function (r) { upsertEvent(r.event); renderHistory(); renderBudget(); toast('元に戻しました'); }).catch(function (err) { toast(err.message, true); }); return; }
@@ -5209,7 +5272,8 @@ document.addEventListener('click', function (e) {
   if (d.rtog) { toggleReimb(d.rtog); return; }
   if (d.hseg) { setHistSeg(d.hseg); return; }
   if (d.exp) { openExpense(d.exp); return; }
-  if (d.mf) { S.memFilter = d.mf; renderMembers(); return; }
+  if (d.feetap) { feeTap(d.feetap); return; }
+  if (d.mf) { S.memFilter = d.mf; S.feeKeep = {}; renderMembers(); return; }
   if (d.storeEdit) { openStore(d.storeEdit); return; }
   if (d.user) { openUser(d.user); return; }
   if (d.reqok) { decideRequest(d.reqok, true); return; }
@@ -5601,7 +5665,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.7.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.8.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
