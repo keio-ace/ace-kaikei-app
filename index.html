@@ -1398,7 +1398,7 @@ var EN_PHRASES = [
   ['紐付けを外す', 'Unlink'], ['紐付けを保存しました', 'Linked'], ['紐付けを外しました', 'Unlinked'], ['名前で検索', 'Search by name'], ['（登録済み）', '(taken)'],
   ['名簿の自分の名前をタップしてください。名簿にいない場合は、先に名簿タブで追加します。', 'Tap your name in the list. If you are not listed, add yourself in the Members tab first.'],
   ['見つかりません。名簿タブで追加してください', 'Not found. Add it in the Members tab'],
-  ['食事会会計・写真アルバム', 'meal accounts & photo album'], ['バージョン', 'version'],
+  ['食事会会計・写真アルバム', 'meal accounts & photo album'], ['アプリのバージョン', 'App version'], ['この画面のバージョン', 'This screen'], ['公開中の最新バージョン', 'Latest version'], ['最新のバージョンです。', 'You have the latest version.'], ['もう一度確かめる', 'Check again'], ['（更新あり）', ' (update available)'], ['確認中…', 'Checking…'], ['確認できません', 'Could not check'], ['バージョン', 'version'],
   // 共通
   ['閉じる', 'Close'], ['戻る', 'Back'], ['決定', 'OK'], ['追加', 'Add'], ['コピー', 'Copy'], ['コピーしました', 'Copied'], ['コピーしてください', 'Please copy'], ['元に戻す', 'Undo'], ['元に戻しました', 'Undone'], ['元に戻しています…', 'Undoing…'], ['元に戻せませんでした：', 'Could not undo: '],
   ['処理中…', 'Working…'], ['更新中…', 'Updating…'], ['最新の状態にしました', 'Up to date'], ['ほかの端末の変更を反映しました', 'Updated with changes from other devices'], ['送信中…', 'Sending…'], ['削除しました', 'Deleted'], ['開き直す', 'Reload'],
@@ -1472,7 +1472,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '3.8.0';
+var APP_VERSION_UI = '3.9.0';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
 function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
@@ -3631,10 +3631,11 @@ var SET_PAGES = [
   ['users', '管理', 'メンバー管理（招待・承認）', 'shield', 'var(--i-gray)', null, '利用者 メンバー 招待 承認 申請 拒否 停止 追加 権限 役割 管理者 広報 閲覧 共有 メール アカウント'],
   ['backup', '管理', 'バックアップ', 'box', 'var(--i-gray)', ['admin'], 'バックアップ 復元 コピー'],
   ['rules', '情報', '計算ルール', 'calc', 'var(--i-copper)', null, 'ルール 計算 新歓 定活 500円 50% 100%'],
-  ['handover', '情報', '引き継ぎ・開発', 'book', 'var(--i-copper)', null, '引き継ぎ 交代 卒業 開発 GitHub AI 改良']
+  ['handover', '情報', '引き継ぎ・開発', 'book', 'var(--i-copper)', null, '引き継ぎ 交代 卒業 開発 GitHub AI 改良'],
+  ['version', '情報', 'アプリのバージョン', 'refresh', 'var(--i-gray)', null, 'バージョン 最新 更新 アップデート version 開き直す 古い']
 ];
 function setPageDef(key) { return SET_PAGES.filter(function (p) { return p[0] === key; })[0]; }
-function setPageOk(p) { if (isMember()) return p[0] === 'account' || p[0] === 'rules'; return !p[5] || p[5].indexOf(S.me.role) >= 0; }
+function setPageOk(p) { if (isMember()) return p[0] === 'account' || p[0] === 'rules' || p[0] === 'version'; return !p[5] || p[5].indexOf(S.me.role) >= 0; }
 function setRow(key, value) {
   var p = setPageDef(key);
   return '<button type="button" class="grow-row" data-setpage="' + key + '"><span class="sicon" style="background:' + p[4] + '">' + ic(p[3]) + '</span>' +
@@ -3648,7 +3649,7 @@ function renderSettings() {
   var mm = myMember(), n = S.notify || S.notifyPublic || {};
   var vals = { fy: S.fy + '年度', notify: n.enabled ? 'オン' : 'オフ', store: S.restaurants.length + '件',
     users: S.me.role === 'admin' ? ((S.requests || []).filter(function (r) { return r.status === 'pending'; }).length ? '承認待ち ' + S.requests.filter(function (r) { return r.status === 'pending'; }).length : S.users.filter(function (u) { return u.active; }).length + '人') : '',
-    photo: S.photos && S.photos.ready ? phCats(false).length + 'カテゴリ' : '未設定', rules: '' };
+    photo: S.photos && S.photos.ready ? phCats(false).length + 'カテゴリ' : '未設定', rules: '', version: APP_VERSION_UI + (verOld() ? '（更新あり）' : '') };
   var html = '<div class="lt"><h1>設定</h1></div>' +
     '<div class="glist"><button type="button" class="grow-row" data-setpage="account" style="min-height:76px"><span class="avatar">' + esc((mm ? mm.name : S.me.email).slice(0, 1).toUpperCase()) + '</span>' +
     '<span class="tx"><span class="l"><b style="font-weight:600">' + esc(mm ? mm.name : '自分の名前を選ぶ') + '</b><small>' + esc(S.me.email) + '・' + esc(myRoleText()) + '</small></span><span class="chev">' + ic('chev') + '</span></span></button></div>';
@@ -3657,7 +3658,7 @@ function renderSettings() {
   secs.forEach(function (sec) {
     html += '<div class="sechead">' + esc(sec) + '</div><div class="glist">' + SET_PAGES.filter(function (p) { return p[1] === sec && setPageOk(p); }).map(function (p) { return setRow(p[0], vals[p[0]]); }).join('') + '</div>';
   });
-  html += '<div class="secfoot" style="text-align:center;margin-top:20px">時事英語研究会 食事会会計・写真アルバム<br>バージョン ' + esc(APP_VERSION_UI) + '</div>';
+  html += '<div class="secfoot" style="text-align:center;margin-top:20px">時事英語研究会 食事会会計・写真アルバム</div>';
   v.innerHTML = html;
   setHeader();
 }
@@ -3676,12 +3677,36 @@ var SET_RENDER = {
       '・店名候補は過去の利用店から表示します（有料の地図APIは使っていません）。</div><div class="muted" style="margin-top:10px">バージョン ' + esc(APP_VERSION_UI) + '</div></div>';
   }
 };
-var SET_CARD = { import: 'importCard', fy: 'fyCard', claim: 'claimCard', part: 'partCard', store: 'storeCard', folder: 'folderCard', notify: 'notifyCard', photo: 'photoCard', users: 'usersCard', backup: 'backupCard', handover: 'handoverCard' };
+var SET_CARD = { import: 'importCard', fy: 'fyCard', claim: 'claimCard', part: 'partCard', store: 'storeCard', folder: 'folderCard', notify: 'notifyCard', photo: 'photoCard', users: 'usersCard', backup: 'backupCard', handover: 'handoverCard', version: 'versionCard' };
+/** 設定「アプリのバージョン」：この画面のバージョンと、公開中のバージョン（syncState）を並べる。違えば「開き直す」。VER.state：''＝確認中／ok／ng＝つながらない */
+var VER = { latest: '', state: '' };
+function verOld() { return !!VER.latest && VER.latest !== APP_VERSION_UI; }
+function renderVersionCard() {
+  var el = $('versionCard'); if (!el) return;
+  var row = function (l, v, id) { return '<div class="grow2"><span>' + l + '</span><b id="' + id + '">' + esc(v) + '</b></div>'; };
+  el.innerHTML = row('この画面のバージョン', APP_VERSION_UI, 'verMine') +
+    row('公開中の最新バージョン', VER.state === 'ok' ? VER.latest : VER.state === 'ng' ? '確認できません' : '確認中…', 'verLatest') +
+    '<div class="notice ' + (VER.state === 'ok' && !verOld() ? 'info' : 'warn') + '" id="verMsg" style="margin-top:12px' + (VER.state ? '' : ';display:none') + '">' +
+    (VER.state === 'ng' ? '通信できませんでした。電波を確かめて、もう一度押してください。' : verOld() ? '新しいバージョンがあります。「開き直す」を押すと最新になります（入力中の内容は下書きに残ります）。' : '最新のバージョンです。') + '</div>' +
+    '<div class="acts">' + (VER.state === 'ok' && verOld() ? '<a class="btn" id="verReload" target="_top" href="' + esc($('updLink').getAttribute('href')) + '">開き直す</a>' :
+      '<button type="button" class="btn sec" id="verCheck"' + (VER.state ? '' : ' disabled') + '>' + ic('refresh') + 'もう一度確かめる</button>') + '</div>';
+  if ($('verCheck')) $('verCheck').onclick = checkVersion;
+}
+function checkVersion() {
+  VER.state = ''; renderVersionCard();
+  call('syncState').then(function (r) { noteVersion(r); VER.state = 'ok'; renderVersionCard(); }).catch(function () { VER.state = 'ng'; renderVersionCard(); });
+}
+/** サーバーの返事から公開中のバージョンを覚え、この画面と違えば上部に「開き直す」を出す */
+function noteVersion(r) {
+  if (!r.appVersion) return;
+  VER.latest = r.appVersion;
+  if (r.appVersion !== SYNC.version) { $('updLink').href = API ? location.pathname : (r.url || '#'); $('updBar').classList.add('on'); }
+}
 function renderSetPage() {
   var p = setPageDef(S.setPage), v = $('v-settings');
   v.innerHTML = '<div style="height:4px"></div>' + (SET_RENDER[p[0]] ? SET_RENDER[p[0]]() : '<div class="card setcard" id="' + SET_CARD[p[0]] + '"></div>');
   ({ account: renderAccount, fy: renderFyCard, claim: renderClaimCard, part: renderPartCard, store: renderStoreCard, folder: renderFolderCard, notify: renderNotifyCard,
-    import: renderImportCard, photo: renderPhotoCard, users: renderUsersCard, backup: renderBackupCard, handover: renderHandoverCard, rules: function () {} })[p[0]]();
+    import: renderImportCard, photo: renderPhotoCard, users: renderUsersCard, backup: renderBackupCard, handover: renderHandoverCard, version: function () { renderVersionCard(); checkVersion(); }, rules: function () {} })[p[0]]();
   setHeader();
 }
 function openSetPage(key) { S.setPage = key; if (S.view !== 'settings') go('settings'); else { renderSettings(); window.scrollTo(0, 0); } }
@@ -5665,7 +5690,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.8.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.9.0', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
@@ -5685,9 +5710,7 @@ function syncCheck() {
   SYNC.checking = true;
   call('syncState').then(function (r) {
     SYNC.checking = false; SYNC.fails = 0; $('syncDot').classList.remove('off');
-    if (r.appVersion && r.appVersion !== SYNC.version) {
-      $('updLink').href = API ? location.pathname : (r.url || '#'); $('updBar').classList.add('on');
-    }
+    noteVersion(r);
     if (r.stamp && r.stamp !== S.stamp) {
       SYNC.pending = String(r.stamp).split('|')[1] === S.me.email && SYNC.pending !== true ? 'mine' : true;
       S.stamp = r.stamp;
