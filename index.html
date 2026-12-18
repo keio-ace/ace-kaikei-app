@@ -387,6 +387,8 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
 .pview{display:flex;justify-content:center;background:#000;border-radius:12px;overflow:hidden;min-height:120px}.pview img{max-width:100%;max-height:62vh;display:block;object-fit:contain}
 @media (min-width:700px){.pgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.albums{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.quick{grid-template-columns:repeat(4,1fr)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+/* iPad：下のメニューを、ホームに戻るスワイプの始まる下端から少し離す（パソコンは余白0のまま） */
+@media (min-width:700px){nav.tabs{padding-bottom:calc(env(safe-area-inset-bottom) * 1.6)}.savebar,.chcompose{bottom:calc(56px + env(safe-area-inset-bottom) * 1.6)}main.wrap{padding-bottom:calc(150px + env(safe-area-inset-bottom) * 1.6)}}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-256.png">
@@ -1472,7 +1474,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '3.9.0';
+var APP_VERSION_UI = '3.9.1';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
 function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
@@ -5239,6 +5241,19 @@ function fillFilters() {
 /* =====================================================================
  * イベント配線
  * ===================================================================== */
+/* 下のメニューは、指が動いた・OSに取り上げられた（iPadの「下から上へ」でホームに戻るなど）押し方では切り替えない。
+   キーボードで押したとき（detail 0）はいつでも切り替える */
+var TABP = { x: 0, y: 0, moved: false };
+(function () {
+  var nav = document.querySelector('nav.tabs');
+  nav.addEventListener('pointerdown', function (e) { TABP.x = e.clientX; TABP.y = e.clientY; TABP.moved = false; }, { passive: true });
+  nav.addEventListener('pointermove', function (e) { if (Math.abs(e.clientX - TABP.x) > 10 || Math.abs(e.clientY - TABP.y) > 10) TABP.moved = true; }, { passive: true });
+  nav.addEventListener('pointercancel', function () { TABP.moved = true; }, { passive: true });
+  nav.addEventListener('click', function (e) {
+    var moved = TABP.moved; TABP.moved = false;
+    if (moved && e.detail !== 0) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+})();
 document.addEventListener('click', function (e) {
   var t = e.target.closest('button,a'); if (!t) return;
   var d = t.dataset;
@@ -5690,7 +5705,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.9.0', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.9.1', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
