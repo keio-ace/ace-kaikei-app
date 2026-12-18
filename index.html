@@ -130,11 +130,14 @@ select.pill{appearance:none;-webkit-appearance:none;border:0;background:var(--fi
 .chip .g{font-size:12px;color:var(--sub);margin-left:3px;font-weight:500}
 .chip .amt{font-size:12px;margin-left:5px;font-weight:700;font-variant-numeric:tabular-nums}
 .chip .pd{display:inline-block;font-size:11px;font-weight:800;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px;background:var(--green-soft);color:var(--green)}
-/* 名簿：名前の横の会費のボタン（まだ → 入金報告 → 入金確認） */
-.mw{display:inline-flex;align-items:center;gap:3px;max-width:100%}
-.feeb{border:1.5px solid transparent;border-radius:999px;min-height:40px;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
-.feeb:active{transform:scale(.96)}
-.feeb.ng{background:var(--warn-soft);color:var(--warn)}.feeb.rp2{background:var(--blue-soft);color:var(--blue);border-color:var(--blue)}.feeb.ok{background:var(--green-soft);color:var(--green)}
+/* 名簿：1人＝1つの丸。左が名前、右が会費のボタン（まだ → 入金報告 → 入金確認）。丸全体に状態の色を付け、だれの状態か分かるようにする */
+.mw{display:inline-flex;align-items:stretch;max-width:100%;border-radius:999px;box-shadow:inset 0 0 0 1.5px currentColor}
+.mw.ng{background:var(--warn-soft);color:var(--warn)}.mw.rp2{background:var(--blue-soft);color:var(--blue)}.mw.ok{background:var(--green-soft);color:var(--green)}
+.mw .chip{background:none;border-color:transparent;padding-right:9px}
+.mw.guest{box-shadow:none;outline:1.5px dotted currentColor;outline-offset:-1.5px}.mw.off{opacity:.45}.mw.off .chip{opacity:1}
+.feeb{position:relative;border:0;background:none;color:inherit;min-height:40px;padding:6px 13px 6px 10px;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+.feeb::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:1px;background:currentColor;opacity:.35}
+.feeb:active{opacity:.55}
 .chip .fee.rp2,.rp.rp2{background:var(--blue-soft);color:var(--blue)}
 .chip .fee{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px}
 .chip .fee.ok{background:var(--green-soft);color:var(--green)}.chip .fee.ng{background:var(--warn-soft);color:var(--warn)}
@@ -593,7 +596,7 @@ body.wide main.wrap,body.wide header .wrap{max-width:1120px}
     <div class="card">
       <label class="switch" style="padding-top:0"><input type="checkbox" id="byGrade" checked> 学年ごとに表示</label>
       <div class="hint">タップ＝編集（氏名・学年・休止）。<b>長押し</b>か右上の「選択・削除」で複数選んでまとめて削除、＋で追加。学年は<span class="fyName"></span>のもの。「新入生」は人ではなく<b>食事会ごと</b>に、記録画面で参加者を長押しして付けます。</div>
-      <div class="hint" id="feeHint" style="display:none">名前の横の<b>会費</b>：1回押すと<b>入金報告</b>、もう1回押すと<b>入金確認✓</b>（通帳で確認した）。</div>
+      <div class="hint" id="feeHint" style="display:none">名前の右の<b>会費</b>の文字：1回押すと<b>入金報告</b>、もう1回押すと<b>入金確認✓</b>（通帳で確認した）。丸の色がその人の状態です。</div>
       <div class="chips" id="memChips"></div>
     </div>
     <div class="sechead w-only">追加・読み込み</div>
@@ -1474,7 +1477,7 @@ var EACH = '__each__';
 var S = { me: null, today: '', currentFy: 0, fys: [], fy: 0, month: 0, members: [], statuses: {}, events: [], restaurants: [],
   users: [], claimSettings: {}, links: {}, uploadFolders: {}, participation: {}, notify: null, view: 'home', hf: (function () { try { return JSON.parse(localStorage.getItem('ace-hf') || '{}') || {}; } catch (e) { return {}; } })(), histOpen: '', memFilter: 'all', claim: null, generated: null,
   profiles: [], setPage: '', inflight: 0, memSelect: false, memSel: {} };
-var APP_VERSION_UI = '3.9.1';
+var APP_VERSION_UI = '3.9.3';
 var ROLE_LABEL = { admin: '管理者', pr: '広報', user: '幹部', member: '参加者', viewer: '閲覧のみ' };
 function isMember() { return !!(S.me && S.me.role === 'member'); }
 function ic(n) { return '<svg class="i"><use href="#ic-' + n + '"/></svg>'; }
@@ -1605,7 +1608,7 @@ function openImage(id) {
     $('ivSave2').onclick = function () { shareOrDownload([f]); };
   }).catch(function (err) { busy(false); toast(err.message, true); });
 }
-/** トースト。action = {label, fn} を渡すとボタン付き（例：「履歴で見る」） */
+/** トースト。action = {label, fn} を渡すとボタン付き（例：「記録を開く」） */
 function toast(msg, err, action) {
   var t = $('toast'), acts = action ? [].concat(action) : [];
   t.innerHTML = '<span>' + esc(msg) + '</span>' + acts.map(function (a, i) { return '<button type="button" class="ta" id="toastAct' + (i ? i + 1 : '') + '">' + esc(a.label) + '</button>'; }).join('');
@@ -2334,17 +2337,16 @@ function doSave(r) {
     var editing = !!E.id;
     var saved = E.images.filter(function (i) { return i.status === 'done'; });
     clearDraft(); newEntry(); renderEntry();
-    var hasParty = saved.some(function (i) { return i.cat === 'party'; });
-    $('draftNote').innerHTML = (saved.length ? '<div class="notice info">Googleドライブに保存しました：' + saved.map(function (i) {
-        return '<br>📄 <a target="_blank" rel="noopener" href="' + esc(i.url) + '">' + esc(i.name) + '</a>'; }).join('') + '</div>' : '') +
-      (S.photos && S.photos.ready && !hasParty && !editing ? '<div class="notice info" style="display:flex;align-items:center;gap:10px"><span class="grow">食事会の写真は、写真タブからいつでも追加できます（「食事会」のアルバムに入ります）</span><button type="button" class="btn sm" data-evphoto="' + esc(res.event.id) + '">写真を追加</button></div>' : '');
-    var smsg = (editing ? '更新しました' : '保存しました') + '：助成金 ' + yen_(res.event.subsidy) + '円' + (res.warnings && res.warnings.length ? '（' + res.warnings.join('／') + '）' : '');
+    var smsg = (editing ? '更新しました' : '保存しました') + '：助成金 ' + yen_(res.event.subsidy) + '円' + (saved.length ? '・画像' + saved.length + '枚' : '') + (res.warnings && res.warnings.length ? '（' + res.warnings.join('／') + '）' : '');
     if (editing) toast(smsg);
     else undoToast(smsg, function () {
       return call('voidEvent', res.event.id, '保存を元に戻しました').then(function (r2) { upsertEvent(r2.event); renderBudget(); if (S.view === 'history') renderHistory(); });
-    }, { label: '履歴で見る', fn: function () { S.histOpen = res.event.id; setHF('all'); S.month = 0; fillFilters(); go('history'); } });
+    }, { label: '記録を開く', fn: function () { S.histOpen = res.event.id; go('history'); } });
     renderBudget();
-    if (editing) { S.histOpen = res.event.id; go('history'); }
+    // 保存したら食事会の一覧に戻る（次の入力画面は出さない）。新しい記録は、絞り込みを外して必ず一覧に見えるようにし、詳細は閉じたまま。編集はその記録を開いて見せる
+    if (editing) S.histOpen = res.event.id;
+    else { S.histOpen = ''; S.fy = Number(res.event.fiscalYear); S.month = 0; $('histSearch').value = ''; setHF('all'); fillFilters(); }
+    go('history');
   }).catch(function (err) {
     busy(false);
     var m = err.message;
@@ -3041,7 +3043,7 @@ function renderMembers() {
     var c = chip(m, 'roster', { grade: $('byGrade').checked ? '' : st2.grade, off: !m.active && !S.memSel[m.id], on: !!S.memSel[m.id], fy: fy, fee: fr && !feeBtn ? fr.state || 'unpaid' : '' });
     if (!fr || !feeBtn) return c;
     var s3 = FEE_ST[fr.state];
-    return '<span class="mw">' + c + '<button type="button" class="feeb ' + s3.cls + '" data-feetap="' + esc(m.id) + '" data-st="' + fr.state + '" aria-label="' + esc(m.name) + 'さんの会費：' + s3.label + '">' + s3.label + '</button></span>';
+    return '<span class="mw ' + s3.cls + (m.kind === 'guest' ? ' guest' : '') + (m.active ? '' : ' off') + '">' + c + '<button type="button" class="feeb ' + s3.cls + '" data-feetap="' + esc(m.id) + '" data-st="' + fr.state + '" aria-label="' + esc(m.name) + 'さんの会費：' + s3.label + '">' + s3.label + '</button></span>';
   };
   var head = function (label, n) { return '<div class="ghead">' + esc(label) + '<span>' + n + '人</span></div>'; };
   var guests = list.filter(function (m) { return m.kind === 'guest'; }), regs = list.filter(function (m) { return m.kind !== 'guest'; });
@@ -5705,7 +5707,7 @@ document.addEventListener('touchend', function () {
  *  ・データの印（stamp）が変わっていれば bootstrap() で取り直す。入力中（文字入力・シート表示・保存中）は終わるまで待つ
  *  ・サーバーのバージョンが画面と違えば上部に「開き直す」を表示（GASはページ内の再読み込みができないため、URLを開き直す）
  * ===================================================================== */
-var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.9.1', fails: 0 };
+var SYNC = { ms: window.__SYNC_MS || 30000, timer: null, checking: false, pending: false, version: '3.9.3', fails: 0 };
 function syncBusy() {
   var a = document.activeElement;
   return $('busy').classList.contains('on') || $('sheetBg').classList.contains('on') || PTR.busy || PTR.y0 !== null || S.inflight > 0 ||
